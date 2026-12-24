@@ -58,7 +58,7 @@ export function CounterPreview() {
               }}
               className="rounded-xl border border-line bg-panel px-1 pb-3 pt-3 text-center transition-[border-color,transform] hover:border-crema active:scale-[0.97] disabled:opacity-45 disabled:hover:border-line sm:px-2"
             >
-              <ProductArt name={item.name} className="mx-auto h-14 w-auto sm:h-20" />
+              <ProductArt name={item.name} className="h-14 w-full sm:h-20" />
               <span className="mt-2 block text-[13px] font-semibold leading-tight sm:text-[15px]">{item.name}</span>
               <span className="mt-1 block font-mono text-xs text-ink-soft sm:text-sm">{soldOut ? "Sold out" : `₱${item.price}`}</span>
             </button>
