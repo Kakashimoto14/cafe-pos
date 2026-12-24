@@ -1,7 +1,9 @@
+import { formatBusinessDateTime } from "@/lib/business-time";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3, Download, LineChart, Printer, ReceiptText, Search, TrendingUp, Wallet, X } from "lucide-react";
 import { BrandLogo } from "@/components/branding/BrandLogo";
+import { RevenueColumns } from "@/components/charts/RevenueColumns";
 import { Card } from "@/components/ui/card";
 import { PaginationControls, PageErrorState, StatCardsSkeleton, TableSkeleton } from "@/components/ui/page-states";
 import { useCafeSettings } from "@/hooks/use-cafe-settings";
@@ -47,9 +49,9 @@ export function SalesPage() {
   if (salesQuery.isLoading) {
     return (
       <div className="space-y-6">
-        <section className="rounded-[32px] border border-[#eadbcb] bg-[linear-gradient(135deg,#fffdf9,#f6eee5)] p-6 shadow-[0_22px_48px_rgba(74,43,24,0.08)]">
-          <div className="h-4 w-24 rounded-[18px] bg-[#eadccc]" />
-          <div className="mt-4 h-10 w-56 rounded-[18px] bg-[#f0e4d6]" />
+        <section className="rounded-xl border border-line bg-panel p-6">
+          <div className="h-4 w-24 rounded-xl bg-tint" />
+          <div className="mt-4 h-10 w-56 rounded-xl bg-tint" />
         </section>
         <StatCardsSkeleton />
         <TableSkeleton rows={6} columns={6} />
@@ -79,7 +81,6 @@ export function SalesPage() {
   const hasActiveSearch = debouncedQuery.length > 0;
   const transactionRows = salesOrdersQuery.data?.data ?? [];
   const bestSeller = summary.topItems[0];
-  const maxSalesDayRevenue = Math.max(...salesByDay.map((point) => point.revenue), 0);
   const maxTopItemRevenue = Math.max(...topItems.map((item) => item.revenue), 0);
   const maxCategoryRevenue = Math.max(...categoryBreakdown.map((item) => item.revenue), 0);
   const salesListMessage = salesOrdersQuery.isError
@@ -96,33 +97,29 @@ export function SalesPage() {
 
   return (
     <div className="space-y-6 print:space-y-4">
-      <section className="rounded-[32px] border border-[#eadbcb] bg-[linear-gradient(135deg,#fffdf9,#f6eee5)] p-6 shadow-[0_22px_48px_rgba(74,43,24,0.08)] print:border-none print:bg-white print:p-0 print:shadow-none">
+      <section>
         <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div className="flex items-start gap-4">
-            <BrandLogo src={getBrandLogoUrl(settingsQuery.data)} alt={`${settingsQuery.data?.storeName ?? "Cafe"} logo`} className="hidden h-16 rounded-2xl border border-[#eadbcb] bg-white p-2 sm:block print:block" />
+            <BrandLogo src={getBrandLogoUrl(settingsQuery.data)} alt={`${settingsQuery.data?.storeName ?? "Cafe"} logo`} className="hidden h-16 print:block" />
             <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.26em] text-[#8f7767]">Reports</div>
-              <h1 className="mt-3 font-display text-4xl text-[#241610]">Sales Report</h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#7b685c]">
-                {settingsQuery.data?.storeName ?? "Cafe POS"} performance overview with branded export-ready reporting, analytics, and print output.
-              </p>
-              <div className="mt-3 text-xs uppercase tracking-[0.18em] text-[#8f7767]">Generated {generatedAt.toLocaleString("en-PH")}</div>
+              <h1 className="font-display text-3xl text-ink">Sales Report</h1>
+              <p className="mt-1 text-sm text-ink-soft">{settingsQuery.data?.storeName ?? "Cafe"}, as of {formatBusinessDateTime(generatedAt)}</p>
             </div>
           </div>
 
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] print:hidden">
             <label className="space-y-2">
-              <span className="text-sm font-medium text-[#5f4637]">From</span>
-              <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="h-12 w-full rounded-2xl bg-white px-4" />
+              <span className="text-sm font-medium text-ink-soft">From</span>
+              <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="h-11 w-full rounded-2xl px-3" />
             </label>
             <label className="space-y-2">
-              <span className="text-sm font-medium text-[#5f4637]">To</span>
-              <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="h-12 w-full rounded-2xl bg-white px-4" />
+              <span className="text-sm font-medium text-ink-soft">To</span>
+              <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="h-11 w-full rounded-2xl px-3" />
             </label>
             <button
               type="button"
               onClick={() => downloadSalesReportCsv({ settings: settingsQuery.data ?? undefined, summary, from, to })}
-              className="inline-flex h-12 items-center justify-center rounded-2xl border border-[#eadbcb] bg-white px-4 text-sm font-semibold text-[#5b3a29] transition hover:bg-[#f8f1e8]"
+              className="inline-flex h-12 items-center justify-center rounded-2xl border border-line bg-panel px-4 text-sm font-semibold text-ink-soft transition hover:bg-tint"
             >
               <Download className="mr-2 h-4 w-4" />
               Download report
@@ -130,7 +127,7 @@ export function SalesPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex h-12 items-center justify-center rounded-2xl border border-primary bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_18px_32px_rgba(122,74,46,0.18)] transition hover:bg-[#6e4228]"
+              className="inline-flex h-12 items-center justify-center rounded-2xl border border-crema bg-crema px-4 text-sm font-semibold text-crema-ink transition hover:bg-crema/85"
             >
               <Printer className="mr-2 h-4 w-4" />
               Print report
@@ -139,82 +136,57 @@ export function SalesPage() {
         </div>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
         {cards.map((card) => (
-          <Card key={card.label} className="border-[#eadbcb] bg-white p-5">
+          <Card key={card.label} className="p-4 md:p-5">
             <div className="flex items-center justify-between">
-              <div className="text-sm text-[#7b685c]">{card.label}</div>
-              <card.icon className="h-4 w-4 text-[#9a8170]" />
+              <div className="text-sm text-ink-soft">{card.label}</div>
+              <card.icon className="h-4 w-4 text-ink-mute" />
             </div>
-            <div className="mt-4 text-3xl font-semibold text-[#241610]">{card.value}</div>
+            <div className="mt-3 break-words text-xl font-semibold md:text-3xl text-ink">{card.value}</div>
           </Card>
         ))}
       </section>
 
       <section className="grid gap-6 xl:grid-cols-2">
-        <Card className="border-[#eadbcb] bg-white p-5">
+        <Card className="border-line bg-panel p-5">
           <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-[#f3e7d8] p-3 text-[#7a4a2e]">
-              <LineChart className="h-5 w-5" />
-            </div>
             <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Sales over time</div>
-              <h2 className="mt-1 text-2xl font-semibold text-[#241610]">Daily revenue trend</h2>
+              <h2 className="text-xl font-semibold text-ink">Daily revenue trend</h2>
             </div>
           </div>
-          <div className="mt-5 space-y-4">
-            {salesByDay.length === 0 ? (
-              <div className="rounded-[24px] border border-dashed border-[#d9c2ac] bg-[#fffaf4] p-6 text-sm text-[#7b685c]">
-                No completed sales match the selected date range yet.
-              </div>
-            ) : (
-              salesByDay.map((point) => (
-                <div key={point.date} className="space-y-2">
-                  <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="font-medium text-[#241610]">{point.label}</span>
-                    <span className="text-[#7b685c]">
-                      {formatReportMoney(point.revenue, currency)} / {point.orders} orders
-                    </span>
-                  </div>
-                  <div className="h-3 overflow-hidden rounded-full bg-[#f3e7d8]">
-                    <div className="h-full rounded-full bg-[linear-gradient(90deg,#7a4a2e,#c08a5a)]" style={{ width: `${maxSalesDayRevenue === 0 ? 0 : Math.max((point.revenue / maxSalesDayRevenue) * 100, 8)}%` }} />
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+          {salesByDay.length === 0 ? (
+            <p className="mt-5 text-sm text-ink-soft">No completed sales in these dates.</p>
+          ) : (
+            <RevenueColumns salesByDay={salesByDay} from={from} to={to} currency={currency} className="mt-8" />
+          )}
         </Card>
 
-        <Card className="border-[#eadbcb] bg-white p-5">
+        <Card className="border-line bg-panel p-5">
           <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-[#f3e7d8] p-3 text-[#7a4a2e]">
-              <BarChart3 className="h-5 w-5" />
-            </div>
             <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Top sellers</div>
-              <h2 className="mt-1 text-2xl font-semibold text-[#241610]">Best-selling items</h2>
+              <h2 className="text-xl font-semibold text-ink">Best-selling items</h2>
             </div>
           </div>
           <div className="mt-5 space-y-4">
             {topItems.length === 0 ? (
-              <div className="rounded-[24px] border border-dashed border-[#d9c2ac] bg-[#fffaf4] p-6 text-sm text-[#7b685c]">
+              <div className="rounded-xl border border-dashed border-line-strong bg-well p-6 text-sm text-ink-soft">
                 Top products will appear after the first completed sale in this date range.
               </div>
             ) : (
-              topItems.map((item, index) => (
-                <div key={item.productName} className="rounded-[24px] border border-[#f0e4d6] bg-[#fffaf4] p-4">
+              topItems.map((item) => (
+                <div key={item.productName}>
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">#{index + 1}</div>
-                      <div className="mt-1 font-semibold text-[#241610]">{item.productName}</div>
+                      <div className="font-semibold text-ink">{item.productName}</div>
                     </div>
                     <div className="text-right">
-                      <div className="font-semibold text-[#241610]">{item.quantity} sold</div>
-                      <div className="text-sm text-[#7b685c]">{formatReportMoney(item.revenue, currency)}</div>
+                      <div className="font-semibold text-ink">{item.quantity} sold</div>
+                      <div className="text-sm text-ink-soft">{formatReportMoney(item.revenue, currency)}</div>
                     </div>
                   </div>
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-white">
-                    <div className="h-full rounded-full bg-[#7a4a2e]" style={{ width: `${maxTopItemRevenue === 0 ? 0 : Math.max((item.revenue / maxTopItemRevenue) * 100, 8)}%` }} />
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-tint">
+                    <div className="h-full rounded-full bg-crema" style={{ width: `${maxTopItemRevenue === 0 ? 0 : Math.max((item.revenue / maxTopItemRevenue) * 100, 8)}%` }} />
                   </div>
                 </div>
               ))
@@ -224,59 +196,51 @@ export function SalesPage() {
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <Card className="border-[#eadbcb] bg-white p-5">
+        <Card className="border-line bg-panel p-5">
           <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-[#f3e7d8] p-3 text-[#7a4a2e]">
-              <Wallet className="h-5 w-5" />
-            </div>
             <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Payment methods</div>
-              <h2 className="mt-1 text-2xl font-semibold text-[#241610]">Payment breakdown</h2>
+              <h2 className="text-xl font-semibold text-ink">Payment breakdown</h2>
             </div>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-2">
             {paymentBreakdown.length === 0 ? (
-              <div className="rounded-[24px] border border-dashed border-[#d9c2ac] bg-[#fffaf4] p-6 text-sm text-[#7b685c]">
+              <div className="rounded-xl border border-dashed border-line-strong bg-well p-6 text-sm text-ink-soft">
                 Payment method analytics will appear after orders are completed.
               </div>
             ) : (
               paymentBreakdown.map((item) => (
-                <div key={item.method} className="rounded-[24px] border border-[#f0e4d6] bg-[#fffaf4] p-4">
-                  <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8f7767]">{item.method}</div>
-                  <div className="mt-3 text-xl font-semibold text-[#241610]">{formatReportMoney(item.revenue, currency)}</div>
-                  <div className="mt-1 text-sm text-[#7b685c]">{item.orders} orders</div>
+                <div key={item.method} className="rounded-xl border border-line bg-well p-4">
+                  <div className="text-sm text-ink-soft">{item.method}</div>
+                  <div className="mt-3 text-xl font-semibold text-ink">{formatReportMoney(item.revenue, currency)}</div>
+                  <div className="mt-1 text-sm text-ink-soft">{item.orders} orders</div>
                 </div>
               ))
             )}
           </div>
         </Card>
 
-        <Card className="border-[#eadbcb] bg-white p-5">
+        <Card className="border-line bg-panel p-5">
           <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-[#f3e7d8] p-3 text-[#7a4a2e]">
-              <BarChart3 className="h-5 w-5" />
-            </div>
             <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Category mix</div>
-              <h2 className="mt-1 text-2xl font-semibold text-[#241610]">Sales by category</h2>
+              <h2 className="text-xl font-semibold text-ink">Sales by category</h2>
             </div>
           </div>
           <div className="mt-5 space-y-4">
             {categoryBreakdown.length === 0 ? (
-              <div className="rounded-[24px] border border-dashed border-[#d9c2ac] bg-[#fffaf4] p-6 text-sm text-[#7b685c]">
+              <div className="rounded-xl border border-dashed border-line-strong bg-well p-6 text-sm text-ink-soft">
                 Category analytics will appear once products with categories are sold.
               </div>
             ) : (
               categoryBreakdown.map((item) => (
                 <div key={item.category} className="space-y-2">
                   <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="font-medium text-[#241610]">{item.category}</span>
-                    <span className="text-[#7b685c]">
+                    <span className="font-medium text-ink">{item.category}</span>
+                    <span className="text-ink-soft">
                       {item.quantity} sold / {formatReportMoney(item.revenue, currency)}
                     </span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-[#f3e7d8]">
-                    <div className="h-full rounded-full bg-[#c08a5a]" style={{ width: `${maxCategoryRevenue === 0 ? 0 : Math.max((item.revenue / maxCategoryRevenue) * 100, 10)}%` }} />
+                  <div className="h-2 overflow-hidden rounded-full bg-tint">
+                    <div className="h-full rounded-full bg-crema" style={{ width: `${maxCategoryRevenue === 0 ? 0 : Math.max((item.revenue / maxCategoryRevenue) * 100, 10)}%` }} />
                   </div>
                 </div>
               ))
@@ -285,14 +249,13 @@ export function SalesPage() {
         </Card>
       </section>
 
-      <Card className="border-[#eadbcb] bg-white p-5 print:border-none print:p-0">
+      <Card className="border-line bg-panel p-5 print:border-none print:p-0">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between print:hidden">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Detailed sales</div>
-            <h2 className="mt-2 text-2xl font-semibold text-[#241610]">Transactions</h2>
+            <h2 className="text-xl font-semibold text-ink">Transactions</h2>
           </div>
-          <div className="flex items-center gap-3 rounded-[22px] border border-[#eadbcb] bg-white px-4 py-3 md:w-80">
-            <Search className="h-4 w-4 text-[#9a8170]" />
+          <div className="field-bare flex items-center gap-3 rounded-xl border border-line bg-panel px-4 py-3 md:w-80">
+            <Search className="h-4 w-4 text-ink-mute" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -300,7 +263,7 @@ export function SalesPage() {
               className="w-full border-0 bg-transparent p-0 text-sm outline-none"
             />
             {query ? (
-              <button type="button" onClick={() => setQuery("")} className="rounded-full p-1 text-[#8f7767] hover:bg-[#f6eee5]">
+              <button type="button" onClick={() => setQuery("")} className="rounded-full p-1 text-ink-mute hover:bg-tint">
                 <X className="h-4 w-4" />
               </button>
             ) : null}
@@ -308,11 +271,11 @@ export function SalesPage() {
         </div>
 
         {salesOrdersQuery.isFetching && (salesOrdersQuery.data?.data.length ?? 0) > 0 ? (
-          <div className="mt-4 text-sm text-[#8f7767] print:hidden">Refreshing transactions in the background...</div>
+          <div className="mt-4 text-sm text-ink-mute print:hidden">Refreshing transactions in the background...</div>
         ) : null}
 
         {ordersCount === 0 ? (
-          <div className="mt-5 rounded-[24px] border border-dashed border-[#d9c2ac] bg-[#fffaf4] p-6 text-sm text-[#7b685c]">
+          <div className="mt-5 rounded-xl border border-dashed border-line-strong bg-well p-6 text-sm text-ink-soft">
             Orders completed from the POS will populate this report automatically.
           </div>
         ) : salesOrdersQuery.isLoading && !salesOrdersQuery.data ? (
@@ -324,13 +287,13 @@ export function SalesPage() {
             <PageErrorState title="Transaction list unavailable" message={salesOrdersQuery.error.message} onRetry={() => void salesOrdersQuery.refetch()} />
           </div>
         ) : transactionRows.length === 0 ? (
-          <div className="mt-5 rounded-[24px] border border-dashed border-[#d9c2ac] bg-[#fffaf4] p-6 text-sm text-[#7b685c]">
+          <div className="mt-5 rounded-xl border border-dashed border-line-strong bg-well p-6 text-sm text-ink-soft">
             {salesListMessage}
           </div>
         ) : (
-          <div className="mt-5 overflow-x-auto rounded-[24px] border border-[#f0e4d6] print:overflow-visible">
+          <div className="mt-5 overflow-x-auto rounded-xl border border-line print:overflow-visible">
             <table className="min-w-full text-left text-sm">
-              <thead className="sticky top-0 bg-[#fffaf4] text-[#5f4637]">
+              <thead className="sticky top-0 bg-well text-ink-soft">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Order</th>
                   <th className="px-4 py-3 font-semibold">Queue</th>
@@ -342,33 +305,33 @@ export function SalesPage() {
               </thead>
               <tbody>
                 {transactionRows.map((order) => (
-                  <tr key={order.id} className="border-t border-[#f0e4d6] align-top">
+                  <tr key={order.id} className="border-t border-line align-top">
                     <td className="px-4 py-4">
-                      <div className="font-semibold text-[#241610]">{order.orderNumber}</div>
-                      <div className="mt-1 text-xs text-[#8f7767]">{new Date(order.createdAt).toLocaleString("en-PH")}</div>
+                      <div className="font-semibold text-ink">{order.orderNumber}</div>
+                      <div className="mt-1 text-xs text-ink-mute">{formatBusinessDateTime(order.createdAt)}</div>
                     </td>
                     <td className="px-4 py-4">
                       {order.queueNumber ? (
-                        <span className="rounded-full border border-[#d9c2ac] bg-[#fff7ef] px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#7a4a2e]">
+                        <span className="rounded-full border border-line-strong bg-well px-3 py-1 text-xs font-semibold text-crema">
                           {order.queueNumber}
                         </span>
                       ) : (
-                        <span className="text-xs text-[#8f7767]">Legacy</span>
+                        <span className="text-xs text-ink-mute">Legacy</span>
                       )}
                     </td>
                     <td className="px-4 py-4">
-                      <div className="font-medium text-[#241610]">{order.cashierName}</div>
-                      <div className="mt-1 text-xs text-[#8f7767]">{order.customerEmail ?? "No customer email"}</div>
+                      <div className="font-medium text-ink">{order.cashierName}</div>
+                      <div className="mt-1 text-xs text-ink-mute">{order.customerEmail ?? "No customer email"}</div>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="font-medium uppercase text-[#241610]">{order.paymentMethod}</div>
-                      <div className="mt-1 text-xs text-[#8f7767]">{order.paymentReference ?? "No reference"}</div>
+                      <div className="font-medium uppercase text-ink">{order.paymentMethod}</div>
+                      <div className="mt-1 text-xs text-ink-mute">{order.paymentReference ?? "No reference"}</div>
                     </td>
                     <td className="px-4 py-4">
                       {order.items.length === 0 ? (
-                        <div className="text-[#8f7767]">No items recorded</div>
+                        <div className="text-ink-mute">No items recorded</div>
                       ) : (
-                        <div className="space-y-1 text-[#6c584b]">
+                        <div className="space-y-1 text-ink-soft">
                           {order.items.map((item) => (
                             <div key={item.id}>
                               {item.productName} x{item.quantity}
@@ -377,7 +340,7 @@ export function SalesPage() {
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-4 font-semibold text-[#241610]">{formatReportMoney(order.grandTotal, currency)}</td>
+                    <td className="px-4 py-4 font-semibold text-ink">{formatReportMoney(order.grandTotal, currency)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -395,8 +358,8 @@ export function SalesPage() {
         </div>
       </Card>
 
-      <div className="hidden text-center text-xs uppercase tracking-[0.18em] text-[#8f7767] print:block">
-        Sales report generated on {generatedAt.toLocaleString("en-PH")}
+      <div className="hidden text-center text-sm text-ink-soft print:block">
+        Sales report generated on {formatBusinessDateTime(generatedAt)}
       </div>
     </div>
   );

@@ -1,14 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BadgePercent, Bell, CheckCircle2, LogOut, ReceiptText } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, BadgePercent, Bell, CheckCircle2, LogOut, Moon, ReceiptText, Sun } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { appQueryOptions } from "@/lib/app-queries";
 import { apiClient } from "@/services/api-client";
-import { Button } from "@/components/ui/button";
+import { useCafeSettings } from "@/hooks/use-cafe-settings";
+import { BUSINESS_TIME_ZONE } from "@/lib/business-time";
+import { isDemoMode, setDemoRole } from "@/lib/demo-mode";
+import { useThemeStore } from "@/lib/theme";
 import { useAuthStore } from "@/stores/auth-store";
 
+const clockFormat = new Intl.DateTimeFormat("en-PH", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: BUSINESS_TIME_ZONE
+});
+
+function StoreClock() {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return <time dateTime={now.toISOString()}>{clockFormat.format(now)}</time>;
+}
+
+const iconButton = "grid h-10 w-10 place-items-center rounded-lg text-ink-soft transition-colors hover:bg-tint hover:text-ink";
+
 export function Topbar() {
-  const location = useLocation();
+  const queryClient = useQueryClient();
+  const settings = useCafeSettings().data;
+  const theme = useThemeStore((state) => state.theme);
+  const toggleTheme = useThemeStore((state) => state.toggleTheme);
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const clearSession = useAuthStore((state) => state.clearSession);
@@ -16,19 +44,6 @@ export function Topbar() {
   const [clearedNotifications, setClearedNotifications] = useState(false);
   const notificationRef = useRef<HTMLDivElement>(null);
 
-  const pageMeta: Record<string, { eyebrow: string; title: string }> = {
-    "/": { eyebrow: "Overview", title: "Overview" },
-    "/pos": { eyebrow: "POS", title: "Cashier Terminal" },
-    "/products": { eyebrow: "Catalog", title: "Product Catalog" },
-    "/orders": { eyebrow: "Orders", title: "Orders" },
-    "/inventory": { eyebrow: "Inventory", title: "Inventory" },
-    "/sales": { eyebrow: "Sales", title: "Sales" },
-    "/discounts": { eyebrow: "Discounts", title: "Discounts" },
-    "/team": { eyebrow: "Team", title: "Team" },
-    "/settings": { eyebrow: "Settings", title: "Settings" }
-  };
-
-  const currentPage = pageMeta[location.pathname] ?? pageMeta["/"];
   const dashboardQuery = useQuery({
     ...appQueryOptions.dashboard(),
     enabled: notificationsOpen
@@ -43,6 +58,12 @@ export function Topbar() {
       return [];
     }
 
+    const lowIngredients = (dashboardQuery.data?.lowStockIngredients ?? []).slice(0, 3).map((ingredient) => ({
+      id: `ingredient-${ingredient.id}`,
+      icon: AlertTriangle,
+      title: `${ingredient.name} is low`,
+      detail: `${ingredient.quantityOnHand} ${ingredient.unit} left, alert at ${ingredient.lowStockThreshold}`
+    }));
     const lowStock = (dashboardQuery.data?.lowStockItems ?? [])
       .filter((product) => product.stockQuantity <= product.lowStockThreshold)
       .slice(0, 3)
@@ -50,7 +71,7 @@ export function Topbar() {
         id: `stock-${product.id}`,
         icon: AlertTriangle,
         title: `${product.name} is low`,
-        detail: `${product.stockQuantity} left / threshold ${product.lowStockThreshold}`
+        detail: `${product.stockQuantity} left, alert at ${product.lowStockThreshold}`
       }));
     const latestOrder = dashboardQuery.data?.recentOrders[0]
       ? [
@@ -58,7 +79,7 @@ export function Topbar() {
             id: `order-${dashboardQuery.data.recentOrders[0].id}`,
             icon: ReceiptText,
             title: `Order ${dashboardQuery.data.recentOrders[0].orderNumber} completed`,
-            detail: `${dashboardQuery.data.recentOrders[0].cashierName} / ${dashboardQuery.data.recentOrders[0].paymentMethod.toUpperCase()}`
+            detail: `${dashboardQuery.data.recentOrders[0].cashierName}, ${dashboardQuery.data.recentOrders[0].paymentMethod.toUpperCase()}`
           }
         ]
       : [];
@@ -73,20 +94,16 @@ export function Topbar() {
         ]
       : [];
 
-    return [...lowStock, ...latestOrder, ...promoReminder];
+    return [...lowIngredients, ...lowStock, ...latestOrder, ...promoReminder];
   }, [clearedNotifications, dashboardQuery.data, discountsQuery.data]);
-
-  const initials =
-    user?.name
-      ?.split(" ")
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() ?? "CC";
 
   const logoutMutation = useMutation({
     mutationFn: () => apiClient.logout(),
     onSettled: () => {
+      if (isDemoMode()) {
+        setDemoRole(null);
+      }
+      queryClient.clear();
       clearSession();
       navigate("/login", { replace: true });
     }
@@ -117,86 +134,73 @@ export function Topbar() {
   }, [notificationsOpen]);
 
   return (
-    <header className="sticky top-0 z-10 border-b border-[#eadbcb] bg-[rgba(255,253,249,0.9)] px-4 py-4 backdrop-blur-xl print:hidden md:px-6 xl:px-8">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <p className="text-sm font-medium text-[#8f7767]">{currentPage.eyebrow}</p>
-          <h2 className="font-display text-2xl text-[#241610]">{currentPage.title}</h2>
-        </div>
-        <div className="flex items-center gap-3 md:justify-end">
-          <div className="relative" ref={notificationRef}>
-            <button
-              className="relative rounded-2xl border border-[#eadbcb] bg-white p-3 shadow-[0_12px_28px_rgba(74,43,24,0.06)] transition hover:bg-[#fffaf4]"
-              type="button"
-              aria-expanded={notificationsOpen}
-              aria-label="Open notifications"
-              onClick={() => setNotificationsOpen((open) => !open)}
-            >
-              <Bell className="h-4 w-4 text-[#6c584b]" />
-              {notifications.length > 0 ? <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#a14f43]" /> : null}
-            </button>
-
-            {notificationsOpen ? (
-              <div className="absolute right-0 mt-3 w-[min(360px,calc(100vw-2rem))] rounded-[24px] border border-[#eadbcb] bg-white p-3 shadow-[0_24px_60px_rgba(74,43,24,0.16)]">
-                <div className="flex items-center justify-between gap-3 px-2 py-2">
-                  <div>
-                    <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8f7767]">Notifications</div>
-                    <div className="mt-1 text-sm font-semibold text-[#241610]">Cafe alerts</div>
-                  </div>
-                  {notifications.length > 0 ? (
-                    <button
-                      type="button"
-                      className="text-sm font-semibold text-[#7a4a2e]"
-                      onClick={() => setClearedNotifications(true)}
-                    >
-                      Mark read
-                    </button>
-                  ) : null}
-                </div>
-
-                <div className="mt-2 space-y-2">
-                  {notifications.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-[#d9c2ac] bg-[#fffaf4] p-4 text-sm text-[#7b685c]">
-                      <CheckCircle2 className="mb-2 h-5 w-5 text-[#7a4a2e]" />
-                      No new notifications
-                    </div>
-                  ) : (
-                    notifications.map((notification) => (
-                      <div key={notification.id} className="flex gap-3 rounded-2xl border border-[#f0e4d6] bg-[#fffaf4] p-3">
-                        <div className="mt-0.5 rounded-xl bg-[#f3e7d8] p-2 text-[#7a4a2e]">
-                          <notification.icon className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-semibold text-[#241610]">{notification.title}</div>
-                          <div className="mt-1 text-xs leading-5 text-[#7b685c]">{notification.detail}</div>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            ) : null}
-          </div>
-          <div className="hidden items-center gap-3 rounded-2xl border border-[#eadbcb] bg-white px-3 py-2 shadow-[0_12px_28px_rgba(74,43,24,0.06)] md:flex">
-            <div className="grid h-10 w-10 place-items-center rounded-2xl bg-[#f3e7d8] text-sm font-bold text-[#7a4a2e]">
-              {initials}
-            </div>
-            <div>
-              <div className="text-xs uppercase tracking-[0.2em] text-[#9a8170]">{user?.role ?? "operator"}</div>
-              <div className="text-sm font-semibold text-[#241610]">{user?.name ?? "Terminal user"}</div>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => logoutMutation.mutate()}
-            aria-label="Log out"
-            className="border-[#eadbcb] bg-white text-[#6c584b] shadow-[0_12px_28px_rgba(74,43,24,0.06)] hover:bg-[#f8f0e7]"
-          >
-            <LogOut className="h-4 w-4" />
-          </Button>
-        </div>
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-line bg-canvas px-4 print:hidden md:px-6">
+      <div className="mr-auto min-w-0 truncate text-sm text-ink-soft">
+        <span className="font-semibold text-ink">{settings?.branchName || "Main Counter"}</span>
+        <span className="mx-2 text-ink-mute" aria-hidden="true">
+          /
+        </span>
+        <StoreClock />
       </div>
+
+      <div className="relative" ref={notificationRef}>
+        <button
+          className={iconButton}
+          type="button"
+          aria-expanded={notificationsOpen}
+          aria-label="Notifications"
+          onClick={() => setNotificationsOpen((open) => !open)}
+        >
+          <Bell className="h-[18px] w-[18px]" />
+          {notifications.length > 0 ? <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger" /> : null}
+        </button>
+
+        {notificationsOpen ? (
+          <div className="absolute right-0 mt-2 w-[min(340px,calc(100vw-2rem))] rounded-xl border border-line-strong bg-panel p-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-semibold">Alerts</h2>
+              {notifications.length > 0 ? (
+                <button type="button" className="text-sm font-semibold text-crema hover:underline" onClick={() => setClearedNotifications(true)}>
+                  Mark read
+                </button>
+              ) : null}
+            </div>
+            {dashboardQuery.isLoading ? (
+              <p className="mt-3 text-sm text-ink-soft">Checking stock and orders...</p>
+            ) : notifications.length === 0 ? (
+              <p className="mt-3 flex items-center gap-2 text-sm text-ink-soft">
+                <CheckCircle2 className="h-4 w-4 text-ok" />
+                Nothing needs attention.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {notifications.map((notification) => (
+                  <li key={notification.id} className="flex gap-3 py-3 last:pb-0">
+                    <notification.icon className="mt-0.5 h-4 w-4 shrink-0 text-crema" />
+                    <div className="text-sm">
+                      <div className="font-semibold">{notification.title}</div>
+                      <div className="mt-0.5 text-ink-soft">{notification.detail}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </div>
+
+      <button type="button" className={iconButton} onClick={toggleTheme} aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}>
+        {theme === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+      </button>
+
+      <div className="mx-2 hidden text-right text-sm leading-tight sm:block">
+        <div className="font-semibold">{user?.name ?? "Terminal user"}</div>
+        <div className="capitalize text-ink-mute">{user?.role ?? "operator"}</div>
+      </div>
+
+      <button type="button" className={iconButton} onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out">
+        <LogOut className="h-[18px] w-[18px]" />
+      </button>
     </header>
   );
 }

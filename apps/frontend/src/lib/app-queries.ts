@@ -1,5 +1,6 @@
 import { keepPreviousData, queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { AppRole } from "@cafe/shared-types";
+import { addDays, businessDateKey } from "@/lib/business-time";
 import { preloadRouteModule } from "@/lib/route-preload";
 import { sidebarDataClient } from "@/services/sidebar-data";
 
@@ -17,23 +18,10 @@ type SalesRange = {
 export const DEFAULT_ORDERS_PAGE_SIZE = 20;
 export const DEFAULT_SALES_PAGE_SIZE = 20;
 
-function formatDateInput(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
 export function getDefaultSalesDateRange(referenceDate = new Date(), lookbackDays = 29): SalesRange {
-  const end = new Date(referenceDate);
-  const start = new Date(referenceDate);
-  start.setDate(start.getDate() - lookbackDays);
+  const to = businessDateKey(referenceDate);
 
-  return {
-    from: formatDateInput(start),
-    to: formatDateInput(end)
-  };
+  return { from: addDays(to, -lookbackDays), to };
 }
 
 export function toInclusiveDateTime(value: string) {

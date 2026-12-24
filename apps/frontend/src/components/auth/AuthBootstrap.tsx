@@ -2,6 +2,7 @@ import { type PropsWithChildren, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { prefetchPostLoginData } from "@/lib/app-queries";
+import { isDemoMode } from "@/lib/demo-mode";
 import { apiClient } from "@/services/api-client";
 import { supabase } from "@/lib/supabase";
 import { useAuthStore } from "@/stores/auth-store";
@@ -16,11 +17,16 @@ export function AuthBootstrap({ children }: PropsWithChildren) {
   useEffect(() => {
     let isMounted = true;
 
+    // The visitor can open or leave the demo while a request is in flight. A
+    // result that belongs to the other mode must not replace the session.
+    const startedInDemo = isDemoMode();
+    const isStale = () => !isMounted || isDemoMode() !== startedInDemo;
+
     const syncSession = async () => {
       try {
         const result = await apiClient.getSessionProfile();
 
-        if (!isMounted) {
+        if (isStale()) {
           return;
         }
 
@@ -35,7 +41,7 @@ export function AuthBootstrap({ children }: PropsWithChildren) {
           clearSession();
         }
       } catch (error) {
-        if (isMounted) {
+        if (!isStale()) {
           clearSession();
           toast.error(error instanceof Error ? error.message : "Unable to restore your session.");
         }
@@ -51,12 +57,16 @@ export function AuthBootstrap({ children }: PropsWithChildren) {
     const {
       data: { subscription }
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (isDemoMode()) {
+        return;
+      }
+
       void (async () => {
         try {
           if (session) {
             const user = await apiClient.getProfileForSession(session);
 
-            if (!isMounted) {
+            if (!isMounted || isDemoMode()) {
               return;
             }
 
@@ -65,12 +75,12 @@ export function AuthBootstrap({ children }: PropsWithChildren) {
               prefetchedUserIdRef.current = user.id;
               prefetchPostLoginData(queryClient);
             }
-          } else if (isMounted) {
+          } else if (isMounted && !isDemoMode()) {
             prefetchedUserIdRef.current = null;
             clearSession();
           }
         } catch (error) {
-          if (isMounted) {
+          if (isMounted && !isDemoMode()) {
             clearSession();
             toast.error(error instanceof Error ? error.message : "Unable to sync the active session.");
           }

@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/lib/business-time";
 import type { CafeSettings, OrderListItem, PaymentProvider } from "@cafe/shared-types";
 import { formatOrderChannelLabel, getBrandLogoUrl, getReceiptTitle, mergeReceiptSnapshotWithSettings, safeTrim } from "@/lib/cafe-settings";
 
@@ -64,6 +65,7 @@ export function formatReceiptCurrency(value: number, currency = "PHP") {
 
 export function formatReceiptDate(value: string) {
   return new Date(value).toLocaleString("en-PH", {
+    timeZone: BUSINESS_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short"
   });

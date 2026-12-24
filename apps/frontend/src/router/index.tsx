@@ -4,6 +4,7 @@ import { routeImporters } from "@/lib/route-preload";
 import { AppShell } from "@/layouts/AppShell";
 import { RequireAuth } from "@/router/RequireAuth";
 import { RequireRole } from "@/router/RequireRole";
+import { DemoEntryPage } from "@/pages/DemoEntryPage";
 import { RouteErrorBoundary } from "@/router/RouteErrorBoundary";
 
 const DashboardPage = lazy(async () => ({
@@ -57,6 +58,11 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorBoundary />
   },
   {
+    path: "/demo",
+    element: <DemoEntryPage />,
+    errorElement: <RouteErrorBoundary />
+  },
+  {
     element: <RequireAuth />,
     errorElement: <RouteErrorBoundary />,
     children: [
@@ -101,7 +107,14 @@ export const router = createBrowserRouter([
               </RequireRole>
             )
           },
-          { path: "settings", element: <SettingsPage /> }
+          {
+            path: "settings",
+            element: (
+              <RequireRole allowedRoles={["admin", "manager"]}>
+                <SettingsPage />
+              </RequireRole>
+            )
+          }
         ]
       },
       {

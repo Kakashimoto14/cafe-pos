@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, ShieldCheck, UserCog, UserPlus, Users2, X } from "lucide-react";
 import type { AppRole } from "@cafe/shared-types";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Modal } from "@/components/ui/modal";
 import { PaginationControls, PageEmptyState, PageErrorState, SectionCardSkeleton } from "@/components/ui/page-states";
 import { appQueryOptions } from "@/lib/app-queries";
 import { apiClient } from "@/services/api-client";
@@ -69,8 +70,7 @@ export function TeamPage() {
     <div className="space-y-6">
       <section className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.26em] text-[#8f7767]">Team</div>
-          <h1 className="mt-3 font-display text-4xl text-[#241610]">Team</h1>
+          <h1 className="font-display text-3xl text-ink">Team</h1>
         </div>
         {currentUser?.role === "admin" ? (
           <Button type="button" onClick={() => setAddUserOpen(true)}>
@@ -80,8 +80,8 @@ export function TeamPage() {
         ) : null}
       </section>
 
-      <Card className="flex items-center gap-3 border-[#eadbcb] bg-white px-4 py-3">
-        <Search className="h-5 w-5 text-[#9a8170]" />
+      <Card className="field-bare flex items-center gap-3 border-line bg-panel px-4 py-3">
+        <Search className="h-5 w-5 text-ink-mute" />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -89,13 +89,13 @@ export function TeamPage() {
           className="w-full border-0 bg-transparent p-0 text-sm outline-none"
         />
         {query ? (
-          <button type="button" onClick={() => setQuery("")} className="rounded-full p-1 text-[#8f7767] hover:bg-[#f6eee5]">
+          <button type="button" onClick={() => setQuery("")} className="rounded-full p-1 text-ink-mute hover:bg-tint">
             <X className="h-4 w-4" />
           </button>
         ) : null}
       </Card>
 
-      {teamQuery.isFetching && profiles.length > 0 ? <div className="text-sm text-[#8f7767]">Refreshing operator accounts...</div> : null}
+      {teamQuery.isFetching && profiles.length > 0 ? <div className="text-sm text-ink-mute">Refreshing operator accounts...</div> : null}
 
       {profiles.length === 0 ? (
         <PageEmptyState
@@ -107,15 +107,15 @@ export function TeamPage() {
 
       <div className="grid gap-4">
         {profiles.map((profile) => (
-          <Card key={profile.id} className="border-[#eadbcb] bg-white p-5">
+          <Card key={profile.id} className="border-line bg-panel p-5">
             <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
               <div>
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">
+                <div className="flex items-center gap-2 text-sm capitalize text-ink-soft">
                   <ShieldCheck className="h-4 w-4" />
                   {profile.role}
                 </div>
-                <h2 className="mt-2 text-xl font-semibold text-[#241610]">{profile.name}</h2>
-                <p className="mt-1 text-sm text-[#7b685c]">{profile.email}</p>
+                <h2 className="mt-2 text-xl font-semibold text-ink">{profile.name}</h2>
+                <p className="mt-1 text-sm text-ink-soft">{profile.email}</p>
               </div>
 
               <div className="flex flex-col gap-3 xl:items-end">
@@ -126,8 +126,9 @@ export function TeamPage() {
                       type="button"
                       disabled={updateMutation.isPending}
                       onClick={() => updateMutation.mutate({ id: profile.id, role })}
-                      className={`rounded-full px-3 py-2 text-sm font-medium transition ${
-                        profile.role === role ? "bg-[#7a4a2e] text-white" : "bg-[#f6eee5] text-[#6c584b] hover:bg-[#efe3d3]"
+                      aria-pressed={profile.role === role}
+                      className={`rounded-lg px-3 py-2 capitalize text-sm font-medium transition ${
+                        profile.role === role ? "bg-crema text-crema-ink" : "bg-tint text-ink-soft hover:bg-tint"
                       }`}
                     >
                       {role}
@@ -143,9 +144,7 @@ export function TeamPage() {
                       isActive: !profile.isActive
                     })
                   }
-                  className={`rounded-2xl px-4 py-2 text-sm font-medium transition ${
-                    profile.isActive ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200" : "bg-rose-100 text-rose-700 hover:bg-rose-200"
-                  }`}
+                  className={buttonVariants({ variant: profile.isActive ? "ghost" : "secondary" })}
                 >
                   <UserCog className="mr-2 inline h-4 w-4" />
                   {profile.isActive ? "Deactivate account" : "Reactivate account"}
@@ -164,14 +163,13 @@ export function TeamPage() {
       />
 
       {addUserOpen ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[#3b2418]/30 p-4">
-          <Card className="w-full max-w-xl border-[#eadbcb] bg-white p-6 md:p-8">
+        <Modal title="Add user" onClose={() => setAddUserOpen(false)}>
+          <Card className="w-full max-w-xl border-line bg-panel p-6 md:p-8">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Admin action</div>
-                <h2 className="mt-2 text-3xl font-semibold text-[#241610]">Add user</h2>
+                <h2 className="text-xl font-semibold text-ink">Add user</h2>
               </div>
-              <button type="button" className="text-sm font-medium text-[#7b685c]" onClick={() => setAddUserOpen(false)}>
+              <button type="button" className="text-sm font-medium text-ink-soft" onClick={() => setAddUserOpen(false)}>
                 Close
               </button>
             </div>
@@ -195,30 +193,30 @@ export function TeamPage() {
               }}
             >
               <label className="space-y-2">
-                <span className="text-sm font-medium text-[#5f4637]">Full name</span>
+                <span className="text-sm font-medium text-ink-soft">Full name</span>
                 <input
                   value={newUser.fullName}
                   onChange={(event) => setNewUser((state) => ({ ...state, fullName: event.target.value }))}
-                  className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4"
+                  className="h-11 w-full rounded-2xl px-3"
                   required
                 />
               </label>
               <label className="space-y-2">
-                <span className="text-sm font-medium text-[#5f4637]">Email</span>
+                <span className="text-sm font-medium text-ink-soft">Email</span>
                 <input
                   type="email"
                   value={newUser.email}
                   onChange={(event) => setNewUser((state) => ({ ...state, email: event.target.value }))}
-                  className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4"
+                  className="h-11 w-full rounded-2xl px-3"
                   required
                 />
               </label>
               <label className="space-y-2">
-                <span className="text-sm font-medium text-[#5f4637]">Role</span>
+                <span className="text-sm font-medium text-ink-soft">Role</span>
                 <select
                   value={newUser.role}
                   onChange={(event) => setNewUser((state) => ({ ...state, role: event.target.value as AppRole }))}
-                  className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4"
+                  className="h-11 w-full rounded-2xl px-3"
                 >
                   {roles.map((role) => (
                     <option key={role} value={role}>
@@ -228,12 +226,12 @@ export function TeamPage() {
                 </select>
               </label>
               <label className="space-y-2">
-                <span className="text-sm font-medium text-[#5f4637]">Temporary password</span>
+                <span className="text-sm font-medium text-ink-soft">Temporary password</span>
                 <input
                   type="password"
                   value={newUser.temporaryPassword}
                   onChange={(event) => setNewUser((state) => ({ ...state, temporaryPassword: event.target.value }))}
-                  className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4"
+                  className="h-11 w-full rounded-2xl px-3"
                   required
                 />
               </label>
@@ -247,7 +245,7 @@ export function TeamPage() {
               </div>
             </form>
           </Card>
-        </div>
+        </Modal>
       ) : null}
     </div>
   );

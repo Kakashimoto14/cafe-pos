@@ -3,14 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cozy Cafe POS</title>
-    <link rel="icon" type="image/png" href="/cozy-cafe-pos-logo.png" />
+    <title>Cozy Cafe POS | Cafe till, stock and sales in one app</title>
+    <meta
+      name="description"
+      content="A cafe point of sale: take orders, deduct ingredients from recipes, print receipts and read the day's sales. Try the demo without signing in."
+    />
+    <meta name="theme-color" content="#110f0d" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Cozy Cafe POS" />
+    <meta property="og:description" content="Take orders, deduct ingredients, print receipts and read the day's sales. Try the demo without signing in." />
+    <meta property="og:url" content="https://cozy-cafe-pos.vercel.app/" />
+    <meta property="og:image" content="https://cozy-cafe-pos.vercel.app/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=DM+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
+    <script>
+      try {
+        if (localStorage.getItem("cozy-pos-theme") === "light") document.documentElement.classList.add("light");
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

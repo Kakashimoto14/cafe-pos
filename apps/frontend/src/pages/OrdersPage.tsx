@@ -1,27 +1,17 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ReceiptText, Search, X } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PaginationControls, PageEmptyState, PageErrorState, SectionCardSkeleton } from "@/components/ui/page-states";
+import { useCafeSettings } from "@/hooks/use-cafe-settings";
+import { BUSINESS_TIME_ZONE } from "@/lib/business-time";
+import { formatOrderChannelLabel } from "@/lib/cafe-settings";
+import { formatMoney } from "@/lib/money";
 import { appQueryOptions, DEFAULT_ORDERS_PAGE_SIZE } from "@/lib/app-queries";
 
-function formatMoney(value: number, currency = "PHP") {
-  try {
-    return new Intl.NumberFormat("en-PH", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: 2
-    }).format(value);
-  } catch {
-    return new Intl.NumberFormat("en-PH", {
-      style: "currency",
-      currency: "PHP",
-      minimumFractionDigits: 2
-    }).format(value);
-  }
-}
-
 export function OrdersPage() {
+  const currency = useCafeSettings().data?.currency;
   const [page, setPage] = useState(1);
   const limit = DEFAULT_ORDERS_PAGE_SIZE;
   const [query, setQuery] = useState("");
@@ -59,11 +49,10 @@ export function OrdersPage() {
     <div className="space-y-6">
       <section className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.26em] text-[#8f7767]">Orders</div>
-          <h1 className="mt-3 font-display text-4xl text-[#241610]">Orders</h1>
+          <h1 className="font-display text-3xl text-ink">Orders</h1>
         </div>
-        <div className="flex w-full items-center gap-3 rounded-[24px] border border-[#eadbcb] bg-white px-4 py-3 shadow-[0_14px_28px_rgba(74,43,24,0.06)] md:max-w-md">
-          <Search className="h-5 w-5 text-[#9a8170]" />
+        <div className="field-bare flex w-full items-center gap-3 rounded-xl border border-line bg-panel px-4 py-3 md:max-w-md">
+          <Search className="h-5 w-5 text-ink-mute" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -71,7 +60,7 @@ export function OrdersPage() {
             className="w-full border-0 bg-transparent p-0 text-sm outline-none"
           />
           {query ? (
-            <button type="button" onClick={() => setQuery("")} className="rounded-full p-1 text-[#8f7767] hover:bg-[#f6eee5]">
+            <button type="button" onClick={() => setQuery("")} className="rounded-full p-1 text-ink-mute hover:bg-tint">
               <X className="h-4 w-4" />
             </button>
           ) : null}
@@ -79,7 +68,7 @@ export function OrdersPage() {
       </section>
 
       {ordersQuery.isFetching && orders.length > 0 ? (
-        <div className="text-sm text-[#8f7767]">Refreshing recent tickets in the background...</div>
+        <div className="text-sm text-ink-mute">Refreshing recent tickets in the background...</div>
       ) : null}
 
       {orders.length === 0 ? (
@@ -93,65 +82,60 @@ export function OrdersPage() {
           }
         />
       ) : (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {orders.map((order) => (
-            <Card key={order.id} className="border-[#eadbcb] bg-white p-5">
-              <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <Card>
+          <ul className="divide-y divide-line">
+            {orders.map((order) => (
+              <li key={order.id} className="grid gap-x-6 gap-y-2 p-4 md:grid-cols-[150px_minmax(0,1fr)_auto_auto] md:items-center md:px-5">
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">{order.orderType.replace("_", " ")}</div>
-                  <h2 className="mt-2 text-xl font-semibold text-[#241610]">{order.orderNumber}</h2>
-                  {order.queueNumber ? (
-                    <div className="mt-3 inline-flex rounded-full border border-[#d9c2ac] bg-[#fff7ef] px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#7a4a2e]">
-                      Queue {order.queueNumber}
-                    </div>
-                  ) : null}
-                  <p className="mt-1 text-sm text-[#7b685c]">{order.cashierName} / {new Date(order.createdAt).toLocaleString("en-PH")}</p>
+                  <div className="font-mono text-[15px]">{order.orderNumber}</div>
+                  <div className="text-sm text-ink-soft">
+                    {new Date(order.createdAt).toLocaleString("en-PH", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                      timeZone: BUSINESS_TIME_ZONE
+                    })}
+                  </div>
                 </div>
-                <div className="rounded-2xl border border-[#eadbcb] bg-[#fffaf4] px-4 py-3 text-right text-[#241610]">
-                  <div className="text-xs uppercase tracking-[0.2em] text-[#8f7767]">{order.paymentMethod}</div>
-                  <div className="mt-1 text-lg font-semibold">{formatMoney(order.grandTotal)}</div>
+                <div className="min-w-0">
+                  <div className="font-medium">
+                    {order.items.length === 0
+                      ? "No line items recorded"
+                      : order.items.map((item) => `${item.quantity} ${item.productName}`).join(", ")}
+                  </div>
+                  <div className="text-sm text-ink-soft">
+                    {[
+                      order.queueNumber,
+                      formatOrderChannelLabel(order.orderType),
+                      order.cashierName,
+                      order.paymentReference ? `Ref ${order.paymentReference}` : null,
+                      order.notes ? `Note: ${order.notes}` : null
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
                 </div>
-              </div>
-
-              <div className="mt-5 space-y-3 rounded-3xl border border-[#f0e4d6] bg-[#fffaf4] p-4">
-                {order.items.length === 0 ? (
-                  <div className="text-sm text-[#7b685c]">No line items were recorded for this order.</div>
-                ) : (
-                  order.items.map((item) => (
-                    <div key={item.id} className="flex items-start justify-between gap-3 text-sm">
-                      <div>
-                        <div className="font-medium text-[#241610]">{item.productName}</div>
-                        <div className="text-[#7b685c]">Qty {item.quantity}</div>
-                      </div>
-                      <div className="text-right text-[#6c584b]">{formatMoney(item.lineTotal)}</div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-[#7b685c]">
-                {order.discountTotal > 0 ? (
-                  <span>
-                    Discount: Applied ({formatMoney(order.discountTotal)})
-                  </span>
-                ) : null}
-                {order.paymentReference ? <span>Reference: {order.paymentReference}</span> : null}
-              </div>
-
-              {order.notes ? <p className="mt-4 text-sm text-[#7b685c]">Note: {order.notes}</p> : null}
-              <div className="mt-4">
+                <div className="flex items-baseline gap-2 md:block md:text-right">
+                  <div className="text-lg font-semibold">{formatMoney(order.grandTotal, currency)}</div>
+                  <div className="text-sm text-ink-soft">
+                    <span className="uppercase">{order.paymentMethod}</span>
+                    {order.discountTotal > 0 ? `, ${formatMoney(order.discountTotal, currency)} off` : null}
+                  </div>
+                </div>
                 <a
                   href={`/orders/${order.id}/receipt`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-11 items-center justify-center rounded-2xl border border-[#eadbcb] bg-[#f4ece2] px-4 text-sm font-semibold text-[#5b3a29] transition hover:bg-[#efe3d3]"
+                  aria-label={`Receipt for ${order.orderNumber}`}
+                  className={buttonVariants({ variant: "secondary" })}
                 >
-                  Print receipt
+                  Receipt
                 </a>
-              </div>
-            </Card>
-          ))}
-        </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       <PaginationControls

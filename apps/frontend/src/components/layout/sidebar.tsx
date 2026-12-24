@@ -1,19 +1,22 @@
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BarChart3, BadgePercent, Boxes, Coffee, Package2, ReceiptText, Settings2, TrendingUp, Users2 } from "lucide-react";
-import { NavLink } from "react-router-dom";
+import { BadgePercent, BarChart3, Boxes, Coffee, MoreHorizontal, Package2, ReceiptText, Settings2, TrendingUp, Users2 } from "lucide-react";
+import { NavLink, useLocation } from "react-router-dom";
 import type { AppRole } from "@cafe/shared-types";
-import { BrandLogo } from "@/components/branding/BrandLogo";
+import { BrandMark } from "@/components/branding/BrandLogo";
 import { prefetchSidebarTarget } from "@/lib/app-queries";
 import { useAuthStore } from "@/stores/auth-store";
 import { canManageDiscounts, canManageInventory, canManageTeam, canViewSales, canViewSettings } from "@/utils/roles";
 import { cn } from "@/utils/cn";
 
+const PHONE_TABS = 4;
+
 function buildNavItems(role?: AppRole) {
   return [
+    { to: "/pos", label: "Till", icon: Coffee, visible: true },
     { to: "/", label: "Overview", icon: BarChart3, visible: true },
-    { to: "/pos", label: "POS", icon: Coffee, visible: true },
-    { to: "/products", label: "Products", icon: Package2, visible: true },
     { to: "/orders", label: "Orders", icon: ReceiptText, visible: true },
+    { to: "/products", label: "Products", icon: Package2, visible: true },
     { to: "/inventory", label: "Inventory", icon: Boxes, visible: canManageInventory(role) },
     { to: "/sales", label: "Sales", icon: TrendingUp, visible: canViewSales(role) },
     { to: "/discounts", label: "Discounts", icon: BadgePercent, visible: canManageDiscounts(role) },
@@ -24,87 +27,88 @@ function buildNavItems(role?: AppRole) {
 
 export function Sidebar() {
   const queryClient = useQueryClient();
-  const user = useAuthStore((state) => state.user);
+  const location = useLocation();
   const role = useAuthStore((state) => state.user?.role);
+  const [moreOpen, setMoreOpen] = useState(false);
   const items = buildNavItems(role);
+  const tabs = items.slice(0, PHONE_TABS);
+  const more = items.slice(PHONE_TABS);
+  const moreActive = more.some((item) => item.to === location.pathname);
+  const prefetch = (to: string) => void prefetchSidebarTarget(queryClient, to, role);
+
+  useEffect(() => setMoreOpen(false), [location.pathname]);
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen overflow-hidden border-r border-[#eadbcb] bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(250,245,238,0.96))] p-4 backdrop-blur-xl print:hidden lg:flex lg:flex-col">
-        <div className="shrink-0 rounded-[24px] border border-[#eadbcb] bg-white/95 p-4 shadow-[0_16px_34px_rgba(74,43,24,0.07)]">
-          <div className="flex items-center gap-3">
-            <BrandLogo variant="mark" markClassName="h-14 w-14" />
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8f7767]">Cozy Cafe</div>
-              <div className="mt-1 font-display text-xl text-[#241610]">POS</div>
-            </div>
-          </div>
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-panel print:hidden lg:flex">
+        <div className="flex items-center gap-2.5 px-5 pb-6 pt-5">
+          <BrandMark className="h-10 w-10 text-crema" />
+          <span className="font-display text-lg leading-none">Cozy Cafe</span>
         </div>
-
-        <nav className="my-4 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+        <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
           {items.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
-              onMouseEnter={() => {
-                void prefetchSidebarTarget(queryClient, to, role);
-              }}
-              onFocus={() => {
-                void prefetchSidebarTarget(queryClient, to, role);
-              }}
+              end
+              onMouseEnter={() => prefetch(to)}
+              onFocus={() => prefetch(to)}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition-colors",
-                  isActive
-                    ? "border border-[#d9c2ac] bg-[#f3e7d8] text-[#3b2418] shadow-[0_8px_24px_rgba(122,74,46,0.08)]"
-                    : "text-[#6c584b] hover:bg-[#f7efe5] hover:text-[#3b2418]"
+                  "mb-0.5 flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] font-medium transition-colors",
+                  isActive ? "bg-crema text-crema-ink" : "text-ink-soft hover:bg-tint hover:text-ink"
                 )
               }
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
               {label}
             </NavLink>
           ))}
         </nav>
-
-        <div className="shrink-0 rounded-[24px] border border-[#eadbcb] bg-white/95 p-4 shadow-[0_16px_34px_rgba(74,43,24,0.06)]">
-          <div className="flex items-center gap-3">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#f3e7d8] text-sm font-bold uppercase text-[#7a4a2e]">
-              {(user?.name ?? "Cafe Operator")
-                .split(" ")
-                .map((part) => part[0])
-                .join("")
-                .slice(0, 2)}
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8f7767]">{user?.role ?? "operator"}</div>
-              <div className="mt-1 truncate font-semibold text-[#241610]">{user?.name ?? "Cafe operator"}</div>
-              <div className="mt-1 truncate text-sm text-[#7b685c]">{user?.email ?? "workspace@cozycafe.local"}</div>
-            </div>
-          </div>
-        </div>
       </aside>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#eadbcb] bg-[rgba(255,253,249,0.97)] px-3 py-3 backdrop-blur-xl print:hidden lg:hidden">
-        <div className="flex gap-2 overflow-x-auto">
-          {items.map(({ to, label, icon: Icon }) => (
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] print:hidden lg:hidden"
+      >
+        {moreOpen ? (
+          <div id="more-pages" className="grid grid-cols-2 gap-1 border-b border-line p-2 sm:grid-cols-3">
+            {more.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) => cn("flex h-12 items-center gap-3 rounded-lg px-3 font-medium", isActive ? "bg-crema text-crema-ink" : "text-ink-soft")}
+              >
+                <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                {label}
+              </NavLink>
+            ))}
+          </div>
+        ) : null}
+        <div className="flex">
+          {tabs.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
-              onFocus={() => {
-                void prefetchSidebarTarget(queryClient, to, role);
-              }}
-              className={({ isActive }) =>
-                cn(
-                  "flex min-w-[82px] flex-col items-center gap-1 rounded-2xl px-2 py-2 text-[11px] font-semibold transition",
-                  isActive ? "bg-[#f3e7d8] text-[#3b2418]" : "text-[#7b685c] hover:bg-[#f8f0e7]"
-                )
-              }
+              end
+              className={({ isActive }) => cn("flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium", isActive ? "text-crema" : "text-ink-soft")}
             >
-              <Icon className="h-4 w-4" />
-              <span>{label}</span>
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              {label}
             </NavLink>
           ))}
+          {more.length > 0 ? (
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              aria-controls="more-pages"
+              onClick={() => setMoreOpen((open) => !open)}
+              className={cn("flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium", moreActive || moreOpen ? "text-crema" : "text-ink-soft")}
+            >
+              <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+              More
+            </button>
+          ) : null}
         </div>
       </nav>
     </>

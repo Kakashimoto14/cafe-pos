@@ -28,6 +28,9 @@ import type {
   SalesSummary
 } from "@cafe/shared-types";
 import { mergeCafeSettings, normalizeCafeSettingsInput } from "@/lib/cafe-settings";
+import { businessDateKey, businessDateTimeToIso, startOfBusinessDay } from "@/lib/business-time";
+import { withDemoClient } from "@/lib/demo-mode";
+import { summarizeOrders } from "@/lib/sales-summary";
 import { supabase } from "@/lib/supabase";
 
 export class SupabaseSchemaSetupError extends Error {
@@ -1427,7 +1430,7 @@ async function deleteAddonIngredient(id: string) {
   }
 }
 
-async function productAddonLinks(productId?: string) {
+async function productAddonLinks(productId?: string): Promise<ProductAddonLinkRecord[]> {
   let query = supabase
     .from("product_addon_links")
     .select("id, product_id, addon_id, created_at")
@@ -1473,7 +1476,7 @@ async function productAddonLinks(productId?: string) {
   }));
 }
 
-async function saveProductAddonLink(values: ProductAddonLinkFormValues) {
+async function saveProductAddonLink(values: ProductAddonLinkFormValues): Promise<ProductAddonLinkRecord> {
   const payload = {
     product_id: values.productId,
     addon_id: values.addonId
@@ -1576,8 +1579,7 @@ async function sendReceiptEmail(payload: { orderId: string; recipientEmail?: str
 }
 
 async function dashboardSummary(): Promise<DashboardSummary> {
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = startOfBusinessDay(businessDateKey(new Date()));
 
   const [activeProducts, activeIngredients, ordersToday, recentOrders] = await Promise.all([
     products({ activeOnly: true }),
@@ -1617,11 +1619,11 @@ async function salesSummary(range?: { from?: string; to?: string }): Promise<Sal
   let ordersQuery = supabase.from("orders").select(buildOrderSelect()).order("created_at", { ascending: false }).limit(100);
 
   if (range?.from) {
-    ordersQuery = ordersQuery.gte("created_at", new Date(range.from).toISOString());
+    ordersQuery = ordersQuery.gte("created_at", businessDateTimeToIso(range.from));
   }
 
   if (range?.to) {
-    ordersQuery = ordersQuery.lte("created_at", new Date(range.to).toISOString());
+    ordersQuery = ordersQuery.lte("created_at", businessDateTimeToIso(range.to));
   }
 
   let { data, error } = await ordersQuery;
@@ -1630,11 +1632,11 @@ async function salesSummary(range?: { from?: string; to?: string }): Promise<Sal
     let fallbackQuery = supabase.from("orders").select(buildOrderSelect(false)).order("created_at", { ascending: false }).limit(100);
 
     if (range?.from) {
-      fallbackQuery = fallbackQuery.gte("created_at", new Date(range.from).toISOString());
+      fallbackQuery = fallbackQuery.gte("created_at", businessDateTimeToIso(range.from));
     }
 
     if (range?.to) {
-      fallbackQuery = fallbackQuery.lte("created_at", new Date(range.to).toISOString());
+      fallbackQuery = fallbackQuery.lte("created_at", businessDateTimeToIso(range.to));
     }
 
     const fallback = await fallbackQuery;
@@ -1660,86 +1662,10 @@ async function salesSummary(range?: { from?: string; to?: string }): Promise<Sal
   }
 
   const orders = ((data ?? []) as unknown as OrderRow[]).map(mapOrder);
-  const ordersCount = orders.length;
-  const revenueTotal = orders.reduce((sum, order) => sum + order.grandTotal, 0);
-  const topItemsMap = new Map<string, { productName: string; quantity: number; revenue: number }>();
-  const paymentBreakdownMap = new Map<SalesSummary["paymentBreakdown"][number]["method"], SalesSummary["paymentBreakdown"][number]>();
-  const categoryBreakdownMap = new Map<string, SalesSummary["categoryBreakdown"][number]>();
-  const salesByDayMap = new Map<string, SalesSummary["salesByDay"][number]>();
-
-  for (const order of orders) {
-    const orderDate = new Date(order.createdAt);
-    const dayKey = orderDate.toISOString().slice(0, 10);
-    const daySummary = salesByDayMap.get(dayKey);
-
-    if (daySummary) {
-      daySummary.revenue += order.grandTotal;
-      daySummary.orders += 1;
-    } else {
-      salesByDayMap.set(dayKey, {
-        date: dayKey,
-        label: orderDate.toLocaleDateString("en-PH", { month: "short", day: "numeric" }),
-        revenue: order.grandTotal,
-        orders: 1
-      });
-    }
-
-    const paymentSummary = paymentBreakdownMap.get(order.paymentMethod);
-
-    if (paymentSummary) {
-      paymentSummary.orders += 1;
-      paymentSummary.revenue += order.grandTotal;
-    } else {
-      paymentBreakdownMap.set(order.paymentMethod, {
-        method: order.paymentMethod,
-        orders: 1,
-        revenue: order.grandTotal
-      });
-    }
-
-    for (const item of order.items) {
-      const existing = topItemsMap.get(item.productName);
-      const categoryName = productCategoryMap.get(item.productId) ?? item.category ?? "Uncategorized";
-      const categorySummary = categoryBreakdownMap.get(categoryName);
-
-      if (existing) {
-        existing.quantity += item.quantity;
-        existing.revenue += item.lineTotal;
-      } else {
-        topItemsMap.set(item.productName, {
-          productName: item.productName,
-          quantity: item.quantity,
-          revenue: item.lineTotal
-        });
-      }
-
-      if (categorySummary) {
-        categorySummary.quantity += item.quantity;
-        categorySummary.revenue += item.lineTotal;
-      } else {
-        categoryBreakdownMap.set(categoryName, {
-          category: categoryName,
-          quantity: item.quantity,
-          revenue: item.lineTotal
-        });
-      }
-    }
-  }
-
-  return {
-    revenueTotal,
-    ordersCount,
-    averageOrderValue: ordersCount === 0 ? 0 : Number((revenueTotal / ordersCount).toFixed(2)),
-    topItems: [...topItemsMap.values()].sort((left, right) => right.quantity - left.quantity).slice(0, 5),
-    salesByDay: [...salesByDayMap.values()].sort((left, right) => left.date.localeCompare(right.date)),
-    paymentBreakdown: [...paymentBreakdownMap.values()].sort((left, right) => right.revenue - left.revenue),
-    categoryBreakdown: [...categoryBreakdownMap.values()].sort((left, right) => right.revenue - left.revenue),
-    orders,
-    recentOrders: orders.slice(0, 8)
-  };
+  return summarizeOrders(orders, productCategoryMap);
 }
 
-export const apiClient = {
+const liveApiClient = {
   adjustIngredient,
   adjustInventory,
   addonIngredients,
@@ -1784,3 +1710,7 @@ export const apiClient = {
   toggleProduct,
   updateProfile
 };
+
+export type LiveApiClient = typeof liveApiClient;
+
+export const apiClient = withDemoClient(liveApiClient, async () => (await import("@/services/demo/demo-client")).demoApiClient);

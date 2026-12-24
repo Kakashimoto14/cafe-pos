@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Coffee } from "lucide-react";
+import { ProductArt } from "@/components/products/ProductArt";
 import { cn } from "@/utils/cn";
 
 type ProductImageProps = {
@@ -9,18 +9,15 @@ type ProductImageProps = {
 };
 
 export function ProductImage({ src, alt, className }: ProductImageProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  if (!src || failed) {
+  if (!src || failedSrc === src) {
     return (
-      <div className={cn("grid place-items-center bg-[#f8f0e7] text-[#8f7767]", className)}>
-        <div className="flex flex-col items-center gap-2 text-sm">
-          <Coffee className="h-6 w-6" />
-          <span>No image</span>
-        </div>
+      <div className={cn("grid place-items-center overflow-hidden bg-tint text-ink", className)}>
+        <ProductArt name={alt} className="h-[72%] max-h-32 w-auto" />
       </div>
     );
   }
 
-  return <img src={src} alt={alt} onError={() => setFailed(true)} className={cn("object-cover", className)} loading="lazy" />;
+  return <img src={src} alt={alt} onError={() => setFailedSrc(src)} className={cn("object-cover", className)} loading="lazy" />;
 }

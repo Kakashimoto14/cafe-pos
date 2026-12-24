@@ -2,6 +2,14 @@
 
 ![Cozy Cafe POS Logo](apps/frontend/public/cozy-cafe-pos-logo.png)
 
+**Live:** https://cozy-cafe-pos.vercel.app | **Demo, no account needed:** https://cozy-cafe-pos.vercel.app/demo
+
+### Demo mode
+
+The front page and `/demo` open a sample store as a cashier, manager or admin (`/demo?role=cashier`). In demo mode every data call goes to an in-browser client in `apps/frontend/src/services/demo`, seeded with sample orders and saved in `localStorage`. It applies the same stock, discount, tax and payment rules as the `create_order` RPC and never calls Supabase, so visitors cannot read or change store data. Reset restores the starting data, and a new day reseeds it.
+
+Business dates (today's revenue, report ranges, daily totals) follow Manila time in every browser.
+
 ## 1. Title Page / Project Title
 
 **Cozy Cafe POS System: A Supabase-Backed Point-of-Sale and Cafe Operations Management Platform**
@@ -89,8 +97,8 @@ The active repository implementation covers the following:
 - Receipt printer hardware integration is not explicitly shown in the repository.
 - Barcode scanner support is not explicitly shown in the repository.
 - Customer loyalty, supplier purchasing, shift management, and audit logs are not explicitly shown in the repository as implemented modules.
-- Frontend automated testing is minimal, and the active frontend test command passes even when no test files are present.
-- The `Settings` page is not wrapped in a route-level `RequireRole` guard, and the `business_settings` table policies allow authenticated reads and updates. This is a real hardening gap visible in the repository.
+- Frontend automated tests cover the demo store rules, demo isolation, business dates and sales totals. The screens have no automated tests.
+- The `Settings` page is limited to managers and admins in the router, but the `business_settings` table policies still allow any authenticated user to update settings. This is a real hardening gap visible in the repository.
 - The repository contains planning documents for a broader Laravel-centric architecture and `/api/v1` REST contract, but those documents exceed the active implementation in several areas.
 
 ## 7. Significance of the System

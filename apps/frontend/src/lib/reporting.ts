@@ -1,3 +1,4 @@
+import { formatBusinessDateTime } from "@/lib/business-time";
 import type { CafeSettings, IngredientRecord, SalesSummary } from "@cafe/shared-types";
 import { mergeCafeSettings } from "@/lib/cafe-settings";
 
@@ -57,7 +58,7 @@ export function downloadSalesReportCsv({
     [[resolvedSettings.contactNumber, resolvedSettings.email].filter(Boolean).join(" / ")],
     [],
     ["Sales Report"],
-    [`Generated At`, generatedAt.toLocaleString("en-PH")],
+    [`Generated At`, formatBusinessDateTime(generatedAt)],
     ["Date Range", `${from} to ${to}`],
     [],
     ["Summary"],
@@ -75,7 +76,7 @@ export function downloadSalesReportCsv({
     ...summary.orders.map((order) => [
       order.orderNumber,
       order.queueNumber ?? "",
-      new Date(order.createdAt).toLocaleString("en-PH"),
+      formatBusinessDateTime(order.createdAt),
       order.cashierName,
       order.orderType.replace("_", " "),
       order.paymentMethod.toUpperCase(),
@@ -112,7 +113,7 @@ export function downloadInventoryReportCsv({
     [[resolvedSettings.contactNumber, resolvedSettings.email].filter(Boolean).join(" / ")],
     [],
     ["Inventory Report"],
-    [`Generated At`, generatedAt.toLocaleString("en-PH")],
+    [`Generated At`, formatBusinessDateTime(generatedAt)],
     ["Category Filter", selectedCategory === "all" ? "All categories" : selectedCategory],
     ["Status Filter", selectedStatus === "all" ? "All statuses" : selectedStatus],
     [],
@@ -126,7 +127,7 @@ export function downloadInventoryReportCsv({
     ["Item Name", "Category", "Current Stock", "Unit", "Low Stock Threshold", "Status", "Last Updated"],
     ...items.map((item) => {
       const status = !item.isActive ? "Inactive" : item.quantityOnHand <= 0 ? "Out of Stock" : item.quantityOnHand <= item.lowStockThreshold ? "Low Stock" : "In Stock";
-      return [item.name, item.category, item.quantityOnHand, item.unit, item.lowStockThreshold, status, item.updatedAt ? new Date(item.updatedAt).toLocaleString("en-PH") : ""];
+      return [item.name, item.category, item.quantityOnHand, item.unit, item.lowStockThreshold, status, item.updatedAt ? formatBusinessDateTime(item.updatedAt) : ""];
     })
   ];
 

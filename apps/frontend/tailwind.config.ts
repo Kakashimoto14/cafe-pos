@@ -1,39 +1,34 @@
 import type { Config } from "tailwindcss";
 
+const token = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
-  darkMode: ["class"],
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        border: "hsl(var(--border))",
-        muted: "hsl(var(--muted))",
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))"
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))"
-        },
-        surface: {
-          DEFAULT: "hsl(var(--surface))",
-          elevated: "hsl(var(--surface-elevated))"
-        }
+        canvas: token("canvas"),
+        panel: token("panel"),
+        well: token("well"),
+        tint: token("tint"),
+        overlay: token("overlay"),
+        line: { DEFAULT: token("line"), strong: token("line-strong") },
+        ink: { DEFAULT: token("ink"), soft: token("ink-soft"), mute: token("ink-mute") },
+        crema: { DEFAULT: token("crema"), ink: token("crema-ink") },
+        danger: { DEFAULT: token("danger"), soft: token("danger-soft") },
+        ok: { DEFAULT: token("ok"), soft: token("ok-soft") },
+        // Tickets and receipts are paper in either theme.
+        paper: { DEFAULT: token("paper"), ink: token("paper-ink"), soft: token("paper-soft"), line: token("paper-line") }
       },
       borderRadius: {
-        xl: "1.25rem",
-        "2xl": "1.75rem"
-      },
-      boxShadow: {
-        panel: "0 16px 45px rgba(15, 23, 42, 0.08)",
-        glow: "0 0 0 1px rgba(255,255,255,0.4), 0 24px 60px rgba(15, 23, 42, 0.12)"
+        lg: "6px",
+        xl: "8px",
+        "2xl": "6px"
       },
       fontFamily: {
-        sans: ["'Plus Jakarta Sans'", "ui-sans-serif", "system-ui"],
-        display: ["'Sora'", "ui-sans-serif", "system-ui"]
+        sans: ["Archivo", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["Archivo", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["'DM Mono'", "ui-monospace", "SFMono-Regular", "monospace"]
       }
     }
   },

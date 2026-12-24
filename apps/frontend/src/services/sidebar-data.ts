@@ -16,6 +16,9 @@ import type {
 } from "@cafe/shared-types";
 import { mergeCafeSettings } from "@/lib/cafe-settings";
 import { SupabaseSchemaSetupError } from "@/services/api-client";
+import { businessDateKey, businessDateTimeToIso, startOfBusinessDay } from "@/lib/business-time";
+import { withDemoClient } from "@/lib/demo-mode";
+import { summarizeOrders } from "@/lib/sales-summary";
 import { supabase } from "@/lib/supabase";
 
 type ProductRow = {
@@ -527,11 +530,11 @@ async function fetchOrdersRange(params: PaginationParams & { context: "orders" |
   }
 
   if (params.dateFrom) {
-    query = query.gte("created_at", new Date(params.dateFrom).toISOString());
+    query = query.gte("created_at", businessDateTimeToIso(params.dateFrom));
   }
 
   if (params.dateTo) {
-    query = query.lte("created_at", new Date(params.dateTo).toISOString());
+    query = query.lte("created_at", businessDateTimeToIso(params.dateTo));
   }
 
   const { data, error } = await query;
@@ -554,11 +557,11 @@ async function fetchOrdersForSummary(range?: { from?: string; to?: string }) {
   let query = supabase.from("orders").select(ORDER_SUMMARY_SELECT).order("created_at", { ascending: false });
 
   if (range?.from) {
-    query = query.gte("created_at", new Date(range.from).toISOString());
+    query = query.gte("created_at", businessDateTimeToIso(range.from));
   }
 
   if (range?.to) {
-    query = query.lte("created_at", new Date(range.to).toISOString());
+    query = query.lte("created_at", businessDateTimeToIso(range.to));
   }
 
   const { data, error } = await query;
@@ -776,8 +779,7 @@ async function getSettings(): Promise<CafeSettings> {
 }
 
 async function getDashboardSummary(): Promise<DashboardSummary> {
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = startOfBusinessDay(businessDateKey(new Date()));
 
   const [productsResult, ingredientsResult, ordersTodayResult, recentOrdersResult] = await Promise.all([
     supabase
@@ -874,86 +876,10 @@ async function getSalesSummary(range?: { from?: string; to?: string }): Promise<
     productCategoryMap.set(row.id as string, (category?.name as string | undefined) ?? "Uncategorized");
   }
 
-  const ordersCount = orders.length;
-  const revenueTotal = orders.reduce((sum, order) => sum + order.grandTotal, 0);
-  const topItemsMap = new Map<string, { productName: string; quantity: number; revenue: number }>();
-  const paymentBreakdownMap = new Map<SalesSummary["paymentBreakdown"][number]["method"], SalesSummary["paymentBreakdown"][number]>();
-  const categoryBreakdownMap = new Map<string, SalesSummary["categoryBreakdown"][number]>();
-  const salesByDayMap = new Map<string, SalesSummary["salesByDay"][number]>();
-
-  for (const order of orders) {
-    const orderDate = new Date(order.createdAt);
-    const dayKey = orderDate.toISOString().slice(0, 10);
-    const daySummary = salesByDayMap.get(dayKey);
-
-    if (daySummary) {
-      daySummary.revenue += order.grandTotal;
-      daySummary.orders += 1;
-    } else {
-      salesByDayMap.set(dayKey, {
-        date: dayKey,
-        label: orderDate.toLocaleDateString("en-PH", { month: "short", day: "numeric" }),
-        revenue: order.grandTotal,
-        orders: 1
-      });
-    }
-
-    const paymentSummary = paymentBreakdownMap.get(order.paymentMethod);
-
-    if (paymentSummary) {
-      paymentSummary.orders += 1;
-      paymentSummary.revenue += order.grandTotal;
-    } else {
-      paymentBreakdownMap.set(order.paymentMethod, {
-        method: order.paymentMethod,
-        orders: 1,
-        revenue: order.grandTotal
-      });
-    }
-
-    for (const item of order.items) {
-      const existing = topItemsMap.get(item.productName);
-      const categoryName = productCategoryMap.get(item.productId) ?? item.category ?? "Uncategorized";
-      const categorySummary = categoryBreakdownMap.get(categoryName);
-
-      if (existing) {
-        existing.quantity += item.quantity;
-        existing.revenue += item.lineTotal;
-      } else {
-        topItemsMap.set(item.productName, {
-          productName: item.productName,
-          quantity: item.quantity,
-          revenue: item.lineTotal
-        });
-      }
-
-      if (categorySummary) {
-        categorySummary.quantity += item.quantity;
-        categorySummary.revenue += item.lineTotal;
-      } else {
-        categoryBreakdownMap.set(categoryName, {
-          category: categoryName,
-          quantity: item.quantity,
-          revenue: item.lineTotal
-        });
-      }
-    }
-  }
-
-  return {
-    revenueTotal,
-    ordersCount,
-    averageOrderValue: ordersCount === 0 ? 0 : Number((revenueTotal / ordersCount).toFixed(2)),
-    topItems: [...topItemsMap.values()].sort((left, right) => right.quantity - left.quantity).slice(0, 5),
-    salesByDay: [...salesByDayMap.values()].sort((left, right) => left.date.localeCompare(right.date)),
-    paymentBreakdown: [...paymentBreakdownMap.values()].sort((left, right) => right.revenue - left.revenue),
-    categoryBreakdown: [...categoryBreakdownMap.values()].sort((left, right) => right.revenue - left.revenue),
-    orders,
-    recentOrders: orders.slice(0, 8)
-  };
+  return summarizeOrders(orders, productCategoryMap);
 }
 
-export const sidebarDataClient = {
+const liveSidebarDataClient = {
   getDashboardSummary,
   getDiscountsPage,
   getInventoryPage,
@@ -964,3 +890,10 @@ export const sidebarDataClient = {
   getSettings,
   getTeamPage
 };
+
+export type LiveSidebarDataClient = typeof liveSidebarDataClient;
+
+export const sidebarDataClient = withDemoClient(
+  liveSidebarDataClient,
+  async () => (await import("@/services/demo/demo-client")).demoSidebarDataClient
+);

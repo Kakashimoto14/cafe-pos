@@ -5,6 +5,7 @@ import type { CafeSettings } from "@cafe/shared-types";
 import { toast } from "sonner";
 import { ReceiptDocument } from "@/components/sales/ReceiptDocument";
 import { Button } from "@/components/ui/button";
+import { isDemoMode } from "@/lib/demo-mode";
 import { Card } from "@/components/ui/card";
 import { PageErrorState, SectionCardSkeleton } from "@/components/ui/page-states";
 import { useCafeSettings } from "@/hooks/use-cafe-settings";
@@ -23,9 +24,9 @@ function Toggle({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <label className="flex items-center justify-between gap-4 rounded-2xl border border-[#eadbcb] bg-[#fffdf9] px-4 py-3">
-      <span className="text-sm font-medium text-[#4f3526]">{label}</span>
-      <input checked={checked} onChange={(event) => onChange(event.target.checked)} type="checkbox" className="h-5 w-5 accent-[#7a4a2e]" />
+    <label className="flex items-center justify-between gap-4 rounded-2xl border border-line bg-well px-4 py-3">
+      <span className="text-sm font-medium text-ink-soft">{label}</span>
+      <input checked={checked} onChange={(event) => onChange(event.target.checked)} type="checkbox" className="h-5 w-5 " />
     </label>
   );
 }
@@ -43,9 +44,9 @@ function Field({
 }) {
   return (
     <label className={`space-y-2 ${className}`}>
-      <span className="text-sm font-medium text-[#5f4637]">{label}</span>
+      <span className="text-sm font-medium text-ink-soft">{label}</span>
       {children}
-      {helper ? <p className="text-xs text-[#8f7767]">{helper}</p> : null}
+      {helper ? <p className="text-xs text-ink-mute">{helper}</p> : null}
     </label>
   );
 }
@@ -60,12 +61,12 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <Card className="border-[#eadbcb] bg-white p-5">
+    <Card className="border-line bg-panel p-5">
       <div className="mb-5 flex items-center gap-3">
-        <div className="rounded-2xl bg-[#f3e7d8] p-3 text-[#7a4a2e]">
+        <div className="rounded-2xl bg-tint p-3 text-crema">
           <Icon className="h-5 w-5" />
         </div>
-        <h2 className="text-xl font-semibold text-[#241610]">{title}</h2>
+        <h2 className="text-xl font-semibold text-ink">{title}</h2>
       </div>
       {children}
     </Card>
@@ -152,17 +153,16 @@ export function SettingsPage() {
 
   return (
     <form className="space-y-6" onSubmit={handleSave}>
-      <section className="flex flex-col gap-4 rounded-[28px] border border-[#eadbcb] bg-[linear-gradient(135deg,#fffdf9,#f6eee5)] p-5 shadow-[0_18px_38px_rgba(74,43,24,0.07)] md:flex-row md:items-center md:justify-between">
+      <section className="flex flex-col gap-4 rounded-xl border border-line bg-panel p-5 md:flex-row md:items-center md:justify-between">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.26em] text-[#8f7767]">Store setup</div>
-          <h1 className="mt-2 font-display text-3xl text-[#241610]">Cafe Configuration</h1>
-          <p className="mt-2 max-w-2xl text-sm text-[#7b685c]">
+          <h1 className="font-display text-3xl text-ink">Cafe Configuration</h1>
+          <p className="mt-2 max-w-2xl text-sm text-ink-soft">
             Save the branding, receipt, and POS rules that should be reused across receipts, reports, and print layouts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {settingsQuery.isError ? (
-            <span className="rounded-full bg-rose-50 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-rose-600">
+            <span className="rounded-full bg-danger-soft px-3 py-2 text-xs font-semibold text-danger">
               Using fallback settings
             </span>
           ) : null}
@@ -186,22 +186,22 @@ export function SettingsPage() {
           <Section icon={Building2} title="Cafe Profile">
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Store name">
-                <input value={settings.storeName} onChange={(event) => setValue("storeName", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                <input value={settings.storeName} onChange={(event) => setValue("storeName", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
               </Field>
               <Field label="Branch / location">
-                <input value={settings.branchName} onChange={(event) => setValue("branchName", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                <input value={settings.branchName} onChange={(event) => setValue("branchName", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
               </Field>
               <Field label="Contact number">
-                <input value={settings.contactNumber} onChange={(event) => setValue("contactNumber", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                <input value={settings.contactNumber} onChange={(event) => setValue("contactNumber", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
               </Field>
               <Field label="Email">
-                <input value={settings.email} onChange={(event) => setValue("email", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                <input value={settings.email} onChange={(event) => setValue("email", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
               </Field>
               <Field label="Address" className="md:col-span-2">
-                <textarea value={settings.address} onChange={(event) => setValue("address", event.target.value)} rows={3} className="w-full rounded-2xl bg-[#fffdf9] px-4 py-3" />
+                <textarea value={settings.address} onChange={(event) => setValue("address", event.target.value)} rows={3} className="w-full rounded-2xl px-3 py-2" />
               </Field>
               <Field label="Business / tax info" className="md:col-span-2">
-                <input value={settings.businessInfo} onChange={(event) => setValue("businessInfo", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                <input value={settings.businessInfo} onChange={(event) => setValue("businessInfo", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
               </Field>
             </div>
           </Section>
@@ -209,13 +209,13 @@ export function SettingsPage() {
           <Section icon={ReceiptText} title="Receipt Settings">
             <div className="grid gap-4">
               <Field label="Receipt header">
-                <input value={settings.receiptHeader} onChange={(event) => setValue("receiptHeader", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                <input value={settings.receiptHeader} onChange={(event) => setValue("receiptHeader", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
               </Field>
               <Field label="Receipt footer">
-                <input value={settings.receiptFooter} onChange={(event) => setValue("receiptFooter", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                <input value={settings.receiptFooter} onChange={(event) => setValue("receiptFooter", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
               </Field>
               <Field label="Receipt notes" helper="This appears near the bottom of printed and on-screen receipts.">
-                <textarea value={settings.receiptNotes} onChange={(event) => setValue("receiptNotes", event.target.value)} rows={3} className="w-full rounded-2xl bg-[#fffdf9] px-4 py-3" />
+                <textarea value={settings.receiptNotes} onChange={(event) => setValue("receiptNotes", event.target.value)} rows={3} className="w-full rounded-2xl px-3 py-2" />
               </Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Toggle checked={settings.showLogo} label="Show logo" onChange={(value) => setValue("showLogo", value)} />
@@ -225,13 +225,13 @@ export function SettingsPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Tax label">
-                  <input value={settings.taxLabel} onChange={(event) => setValue("taxLabel", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                  <input value={settings.taxLabel} onChange={(event) => setValue("taxLabel", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
                 </Field>
                 <Field label="Tax rate">
-                  <input type="number" min={0} max={100} step="0.01" value={settings.taxRate} onChange={(event) => setValue("taxRate", Number(event.target.value))} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                  <input type="number" min={0} max={100} step="0.01" value={settings.taxRate} onChange={(event) => setValue("taxRate", Number(event.target.value))} className="h-11 w-full rounded-2xl px-3" />
                 </Field>
                 <Field label="Currency">
-                  <input value={settings.currency} onChange={(event) => setValue("currency", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4 uppercase" />
+                  <input value={settings.currency} onChange={(event) => setValue("currency", event.target.value)} className="h-11 w-full rounded-2xl px-3 uppercase" />
                 </Field>
               </div>
             </div>
@@ -243,7 +243,7 @@ export function SettingsPage() {
                 <select
                   value={settings.defaultOrderType}
                   onChange={(event) => setValue("defaultOrderType", event.target.value as CafeSettings["defaultOrderType"])}
-                  className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4"
+                  className="h-11 w-full rounded-2xl px-3"
                 >
                   {(["dine_in", "takeout", "delivery"] as const).map((value) => (
                     <option key={value} value={value}>
@@ -258,7 +258,7 @@ export function SettingsPage() {
                 <Toggle checked={settings.autoPrintReceipt} label="Auto-print receipt" onChange={(value) => setValue("autoPrintReceipt", value)} />
               </div>
               <Field label="Low stock threshold">
-                <input type="number" min={0} value={settings.lowStockThreshold} onChange={(event) => setValue("lowStockThreshold", Number(event.target.value))} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                <input type="number" min={0} value={settings.lowStockThreshold} onChange={(event) => setValue("lowStockThreshold", Number(event.target.value))} className="h-11 w-full rounded-2xl px-3" />
               </Field>
             </div>
           </Section>
@@ -272,10 +272,10 @@ export function SettingsPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Default discount %">
-                  <input type="number" min={0} max={100} step="0.01" value={settings.defaultDiscountPercent} onChange={(event) => setValue("defaultDiscountPercent", Number(event.target.value))} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                  <input type="number" min={0} max={100} step="0.01" value={settings.defaultDiscountPercent} onChange={(event) => setValue("defaultDiscountPercent", Number(event.target.value))} className="h-11 w-full rounded-2xl px-3" />
                 </Field>
                 <Field label="Manual discount roles">
-                  <input value={settings.manualDiscountRoles} onChange={(event) => setValue("manualDiscountRoles", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" />
+                  <input value={settings.manualDiscountRoles} onChange={(event) => setValue("manualDiscountRoles", event.target.value)} className="h-11 w-full rounded-2xl px-3" />
                 </Field>
               </div>
             </div>
@@ -284,17 +284,17 @@ export function SettingsPage() {
           <Section icon={Palette} title="Appearance / Branding">
             <div className="grid gap-4">
               <Field label="Logo image URL" helper="Use an HTTPS URL, a local path, or upload a small image below.">
-                <input value={settings.logoUrl ?? ""} onChange={(event) => setValue("logoUrl", event.target.value)} className="h-12 w-full rounded-2xl bg-[#fffdf9] px-4" placeholder="https://example.com/logo.png" />
+                <input value={settings.logoUrl ?? ""} onChange={(event) => setValue("logoUrl", event.target.value)} className="h-11 w-full rounded-2xl px-3" placeholder="https://example.com/logo.png" />
               </Field>
               <Field label="Upload logo" helper="Uploaded logos are stored as an image data URL for now.">
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex h-11 cursor-pointer items-center justify-center rounded-2xl border border-[#eadbcb] bg-[#f4ece2] px-4 text-sm font-semibold text-[#5b3a29] transition hover:bg-[#efe3d3]">
+                  <label className="inline-flex h-11 cursor-pointer items-center justify-center rounded-2xl border border-line bg-tint px-4 text-sm font-semibold text-ink-soft transition hover:bg-tint">
                     <ImageUp className="mr-2 h-4 w-4" />
                     Choose image
                     <input type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
                   </label>
                   {settings.logoUrl ? (
-                    <button type="button" className="text-sm font-semibold text-[#a14f43]" onClick={() => setValue("logoUrl", "")}>
+                    <button type="button" className="text-sm font-semibold text-danger" onClick={() => setValue("logoUrl", "")}>
                       Remove custom logo
                     </button>
                   ) : null}
@@ -310,11 +310,11 @@ export function SettingsPage() {
                 ["Current role", user?.role ?? "Not signed in"],
                 ["Current email", user?.email ?? "No user email"],
                 ["App version", "0.1.0"],
-                ["Settings source", settingsQuery.isError ? "Fallback defaults" : "Supabase"]
+                ["Settings source", settingsQuery.isError ? "Fallback defaults" : isDemoMode() ? "Demo data" : "Supabase"]
               ].map(([label, value]) => (
-                <div key={label} className="rounded-2xl border border-[#eadbcb] bg-[#fffdf9] p-4">
-                  <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8f7767]">{label}</div>
-                  <div className="mt-2 break-words text-sm font-semibold text-[#241610]">{value}</div>
+                <div key={label} className="rounded-2xl border border-line bg-well p-4">
+                  <div className="text-sm text-ink-soft">{label}</div>
+                  <div className="mt-2 break-words text-sm font-semibold text-ink">{value}</div>
                 </div>
               ))}
             </div>
@@ -322,22 +322,21 @@ export function SettingsPage() {
         </div>
 
         <aside className="2xl:sticky 2xl:top-28 2xl:self-start">
-          <Card className="border-[#eadbcb] bg-white p-5">
+          <Card className="border-line bg-panel p-5">
             <div className="flex items-center gap-3">
-              <div className="rounded-2xl bg-[#f3e7d8] p-3 text-[#7a4a2e]">
+              <div className="rounded-2xl bg-tint p-3 text-crema">
                 <BadgeCheck className="h-5 w-5" />
               </div>
               <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Preview</div>
-                <h2 className="text-xl font-semibold text-[#241610]">Receipt</h2>
+                <h2 className="text-xl font-semibold text-ink">Receipt</h2>
               </div>
             </div>
 
             <div className="mt-5">
-              <ReceiptDocument order={previewOrder} settings={settings} className="max-w-none bg-[#fffdf9] shadow-none" />
+              <ReceiptDocument order={previewOrder} settings={settings} />
             </div>
 
-            <div className="mt-4 rounded-2xl border border-[#eadbcb] bg-[#fffaf4] p-4 text-sm text-[#7b685c]">
+            <div className="mt-4 rounded-2xl border border-line bg-well p-4 text-sm text-ink-soft">
               The saved settings from this page are reused for the receipt preview, new order receipts, report exports, and print layouts.
             </div>
           </Card>

@@ -213,19 +213,14 @@ export const usePosStore = create<PosState>((set) => ({
   setDiscount: (discount) =>
     set((state) => {
       const paymentSummary = buildSummary(state.cart, discount, state.taxRate);
+      const { amountTendered, method } = state.paymentDraft;
+      // An untouched "exact" amount follows the new total, so no false change is shown.
+      const followsTotal = amountTendered === state.paymentSummary.grandTotal || amountTendered < paymentSummary.grandTotal;
+
       return {
         selectedDiscount: discount,
         paymentSummary,
-        paymentDraft:
-          state.paymentDraft.method === "cash"
-            ? {
-                ...state.paymentDraft,
-                amountTendered:
-                  state.paymentDraft.amountTendered < paymentSummary.grandTotal
-                    ? paymentSummary.grandTotal
-                    : state.paymentDraft.amountTendered
-              }
-            : state.paymentDraft
+        paymentDraft: method === "cash" && followsTotal ? { ...state.paymentDraft, amountTendered: paymentSummary.grandTotal } : state.paymentDraft
       };
     }),
   setPaymentMethod: (method) =>

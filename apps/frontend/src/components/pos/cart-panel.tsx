@@ -1,13 +1,17 @@
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
-import { Minus, Plus, QrCode, ShoppingBag, TicketPercent, Wallet } from "lucide-react";
+import { Minus, Plus, Printer, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import type { CafeSettings, PaymentProvider } from "@cafe/shared-types";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Modal } from "@/components/ui/modal";
 import { useCafeSettings } from "@/hooks/use-cafe-settings";
+import { formatMoney, suggestTender } from "@/lib/money";
 import { apiClient } from "@/services/api-client";
-import { usePosStore } from "@/stores/pos-store";
+import { useAuthStore } from "@/stores/auth-store";
+import { type CartItem, usePosStore } from "@/stores/pos-store";
+import { cn } from "@/utils/cn";
 
 const channels = [
   { value: "dine_in", label: "Dine in" },
@@ -15,31 +19,22 @@ const channels = [
   { value: "delivery", label: "Delivery" }
 ] as const;
 
-const paymentMethods = [
-  { label: "Cash", value: "cash" as const, detail: "Tendered amount with automatic change" },
-  { label: "GCash", value: "gcash" as const, detail: "Mock digital wallet flow with reference" },
-  { label: "QR Payment", value: "qr" as const, detail: "Display a QR placeholder and capture a reference" },
-  { label: "InstaPay", value: "instapay" as const, detail: "Bank transfer style mock payment" },
-  { label: "Card", value: "card" as const, detail: "Tap or swipe card without a live gateway yet" },
-  { label: "Maya", value: "maya" as const, detail: "Alternative wallet flow for future integration" },
-  { label: "Other", value: "other" as const, detail: "Manual payment capture with notes" }
+const paymentMethods: Array<{ value: PaymentProvider; label: string }> = [
+  { value: "cash", label: "Cash" },
+  { value: "gcash", label: "GCash" },
+  { value: "maya", label: "Maya" },
+  { value: "card", label: "Card" },
+  { value: "qr", label: "QR" },
+  { value: "instapay", label: "InstaPay" },
+  { value: "other", label: "Other" }
 ];
 
-function formatMoney(value: number, currency = "PHP") {
-  try {
-    return new Intl.NumberFormat("en-PH", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: 2
-    }).format(value);
-  } catch {
-    return new Intl.NumberFormat("en-PH", {
-      style: "currency",
-      currency: "PHP",
-      minimumFractionDigits: 2
-    }).format(value);
-  }
-}
+const REFERENCE_METHODS: PaymentProvider[] = ["gcash", "qr", "instapay"];
+
+type CompletedOrder = { id: string; orderNumber: string; queueNumber?: string; grandTotal: number; changeDue: number };
+
+const lineTotal = (item: CartItem) =>
+  (item.product.price + item.addons.reduce((sum, addon) => sum + addon.priceDelta * addon.quantity, 0)) * item.quantity;
 
 function getCheckoutErrorMessage(error: Error) {
   const message = error.message || "Something went wrong while completing the order.";
@@ -75,528 +70,500 @@ function getCheckoutErrorMessage(error: Error) {
   return message;
 }
 
-export function CartPanel() {
+function TicketTotals({ settings }: { settings?: CafeSettings }) {
+  const summary = usePosStore((state) => state.paymentSummary);
+  const discount = usePosStore((state) => state.selectedDiscount);
+  const taxRate = usePosStore((state) => state.taxRate);
+  const currency = settings?.currency;
+
+  return (
+    <dl className="space-y-1 font-mono text-sm text-paper-soft">
+      <div className="flex justify-between">
+        <dt>Subtotal</dt>
+        <dd>{formatMoney(summary.subtotal, currency)}</dd>
+      </div>
+      {discount ? (
+        <div className="flex justify-between gap-3">
+          <dt>{discount.name}</dt>
+          <dd>-{formatMoney(summary.discountTotal, currency)}</dd>
+        </div>
+      ) : null}
+      <div className="flex justify-between">
+        <dt>
+          {settings?.taxLabel ?? "VAT"} {taxRate}%
+        </dt>
+        <dd>{formatMoney(summary.taxTotal, currency)}</dd>
+      </div>
+      <div className="flex items-baseline justify-between pt-1 text-xl font-medium text-paper-ink">
+        <dt>Total</dt>
+        <dd>{formatMoney(summary.grandTotal, currency)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function Ticket({ settings, onCharge, className }: { settings?: CafeSettings; onCharge: () => void; className?: string }) {
+  const cart = usePosStore((state) => state.cart);
+  const channel = usePosStore((state) => state.channel);
+  const setChannel = usePosStore((state) => state.setChannel);
+  const updateItemQuantity = usePosStore((state) => state.updateItemQuantity);
+  const clearCart = usePosStore((state) => state.clearCart);
+  const currency = settings?.currency;
+
+  const changeQuantity = (item: CartItem, quantity: number) => {
+    if (quantity > item.quantity) {
+      const sameProduct = cart.filter((entry) => entry.product.id === item.product.id).reduce((sum, entry) => sum + entry.quantity, 0);
+      if (sameProduct >= item.product.stockQuantity) {
+        toast.error(`Only ${item.product.stockQuantity} ${item.product.name} left in stock.`);
+        return;
+      }
+    }
+    updateItemQuantity(item.key, quantity);
+  };
+
+  return (
+    <div className={cn("ticket-edge flex flex-col bg-paper text-paper-ink", className)}>
+      <div className="flex items-center justify-between px-5 pt-5">
+        <h2 className="text-lg font-semibold">Ticket</h2>
+        {cart.length > 0 ? (
+          <button type="button" className="rounded px-2 py-1 text-sm font-medium text-paper-soft hover:text-paper-ink" onClick={clearCart}>
+            Clear
+          </button>
+        ) : null}
+      </div>
+
+      <div role="group" aria-label="Order type" className="mx-5 mt-3 grid grid-cols-3 border border-paper-line">
+        {channels.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            aria-pressed={channel === item.value}
+            onClick={() => setChannel(item.value)}
+            className={cn("h-10 text-sm font-medium", channel === item.value ? "bg-paper-ink text-paper" : "text-paper-soft hover:text-paper-ink")}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <ul className="mt-2 min-h-0 flex-1 overflow-y-auto px-5">
+        {cart.length === 0 ? <li className="py-10 text-center text-paper-soft">Tap an item to start a ticket.</li> : null}
+        {cart.map((item) => (
+          <li key={item.key} className="line-in border-b border-dashed border-paper-line py-3 last:border-0">
+            <div className="flex justify-between gap-3">
+              <span className="font-semibold leading-snug">{item.product.name}</span>
+              <span className="font-mono text-sm leading-6">{formatMoney(lineTotal(item), currency)}</span>
+            </div>
+            {item.addons.map((addon) => (
+              <div key={addon.addonId} className="text-sm text-paper-soft">
+                + {addon.name}
+                {addon.quantity > 1 ? ` x${addon.quantity}` : ""}
+              </div>
+            ))}
+            <div className="mt-1.5 flex items-center">
+              <button
+                type="button"
+                aria-label={item.quantity === 1 ? `Remove ${item.product.name}` : `One less ${item.product.name}`}
+                onClick={() => changeQuantity(item, item.quantity - 1)}
+                className="grid h-9 w-10 place-items-center border border-paper-line hover:border-paper-ink"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <span className="w-10 text-center font-mono">{item.quantity}</span>
+              <button
+                type="button"
+                aria-label={`One more ${item.product.name}`}
+                onClick={() => changeQuantity(item, item.quantity + 1)}
+                className="grid h-9 w-10 place-items-center border border-paper-line hover:border-paper-ink"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mx-5 border-t border-dashed border-paper-line pb-8 pt-3">
+        <TicketTotals settings={settings} />
+        <button
+          type="button"
+          onClick={onCharge}
+          disabled={cart.length === 0}
+          className="mt-4 h-14 w-full rounded-lg bg-paper-ink text-base font-semibold text-paper transition-opacity hover:opacity-90 disabled:opacity-40"
+        >
+          Charge
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Checkout({ settings, onClose, onCompleted }: { settings?: CafeSettings; onClose: () => void; onCompleted: (order: CompletedOrder) => void }) {
   const queryClient = useQueryClient();
-  const settingsQuery = useCafeSettings();
-  const [isPaymentOpen, setPaymentOpen] = useState(false);
+  const role = useAuthStore((state) => state.user?.role);
   const [orderNotes, setOrderNotes] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
-  const [completedOrder, setCompletedOrder] = useState<{ id: string; orderNumber: string; queueNumber?: string; grandTotal: number } | null>(null);
   const cart = usePosStore((state) => state.cart);
   const channel = usePosStore((state) => state.channel);
   const selectedDiscount = usePosStore((state) => state.selectedDiscount);
-  const paymentDraft = usePosStore((state) => state.paymentDraft);
-  const paymentSummary = usePosStore((state) => state.paymentSummary);
-  const setTaxRate = usePosStore((state) => state.setTaxRate);
-  const updateItemQuantity = usePosStore((state) => state.updateItemQuantity);
-  const removeItem = usePosStore((state) => state.removeItem);
-  const clearCart = usePosStore((state) => state.clearCart);
-  const setChannel = usePosStore((state) => state.setChannel);
+  const payment = usePosStore((state) => state.paymentDraft);
+  const total = usePosStore((state) => state.paymentSummary.grandTotal);
   const setDiscount = usePosStore((state) => state.setDiscount);
   const setPaymentMethod = usePosStore((state) => state.setPaymentMethod);
   const setAmountTendered = usePosStore((state) => state.setAmountTendered);
   const setReferenceNumber = usePosStore((state) => state.setReferenceNumber);
   const setPaymentNotes = usePosStore((state) => state.setPaymentNotes);
-  const resetCheckout = usePosStore((state) => state.resetCheckout);
-  const currency = settingsQuery.data?.currency ?? "PHP";
-  const requiresReference = Boolean(settingsQuery.data?.requirePaymentReference ?? true) && ["gcash", "qr", "instapay"].includes(paymentDraft.method);
-
-  useEffect(() => {
-    setTaxRate(settingsQuery.data?.taxRate ?? 12);
-  }, [setTaxRate, settingsQuery.data?.taxRate]);
+  const clearCart = usePosStore((state) => state.clearCart);
+  const currency = settings?.currency;
+  const isCash = payment.method === "cash";
+  const needsReference = (settings?.requirePaymentReference ?? true) && REFERENCE_METHODS.includes(payment.method);
+  const change = Number((payment.amountTendered - total).toFixed(2));
 
   const discountsQuery = useQuery({
     queryKey: ["discounts", "active"],
     queryFn: () => apiClient.discounts({ activeOnly: true })
   });
+  // The order RPC rejects discounts outside the operator's role, so do not offer them.
+  const discounts = (discountsQuery.data ?? []).filter((discount) => role && discount.allowedRoles.includes(role));
 
-  const openPayment = useEffectEvent(() => {
-    if (cart.length > 0) {
-      setPaymentOpen(true);
-
-      if (paymentDraft.method === "cash" && paymentDraft.amountTendered < paymentSummary.grandTotal) {
-        setAmountTendered(paymentSummary.grandTotal);
-      }
-    }
-  });
-
-  const closePayment = useEffectEvent(() => {
-    setPaymentOpen(false);
-  });
-
-  const changePreview = useMemo(() => {
-    if (paymentDraft.method !== "cash") {
-      return 0;
-    }
-
-    return Number(Math.max(paymentDraft.amountTendered - paymentSummary.grandTotal, 0).toFixed(2));
-  }, [paymentDraft.amountTendered, paymentDraft.method, paymentSummary.grandTotal]);
-
-  const checkoutBlocked =
-    cart.length === 0 ||
-    (paymentDraft.method === "cash" && paymentDraft.amountTendered < paymentSummary.grandTotal) ||
-    (requiresReference && paymentDraft.referenceNumber.trim().length === 0);
+  const blockedReason = isCash && change < 0 ? "The cash received is less than the total." : needsReference && !payment.referenceNumber.trim() ? "Enter the payment reference to continue." : null;
 
   const orderMutation = useMutation({
     mutationFn: async () => {
-      return apiClient.createOrder({
+      const result = await apiClient.createOrder({
         order_type: channel,
-        payment_method: paymentDraft.method,
+        payment_method: payment.method,
         customer_email: customerEmail.trim() || undefined,
         discount_id: selectedDiscount?.id,
-        amount_paid: paymentDraft.method === "cash" ? paymentDraft.amountTendered : undefined,
-        payment_reference: paymentDraft.referenceNumber.trim() || undefined,
-        payment_notes: paymentDraft.notes.trim() || undefined,
+        amount_paid: isCash ? payment.amountTendered : undefined,
+        payment_reference: payment.referenceNumber.trim() || undefined,
+        payment_notes: payment.notes.trim() || undefined,
         notes: orderNotes.trim() || undefined,
         items: cart.map((item) => ({
           product_id: item.product.id,
           quantity: item.quantity,
-          addons: item.addons.map((addon) => ({
-            addon_id: addon.addonId,
-            quantity: addon.quantity
-          }))
+          addons: item.addons.map((addon) => ({ addon_id: addon.addonId, quantity: addon.quantity }))
         }))
       });
+
+      return { ...result, changeDue: isCash ? Number(Math.max(payment.amountTendered - result.grandTotal, 0).toFixed(2)) : 0 };
     },
     onSuccess: (result) => {
-      toast.success(`Order ${result.orderNumber} completed`, {
-        description: `${result.queueNumber ? `${result.queueNumber} ready - ` : ""}Receipt total ${formatMoney(result.grandTotal, currency)}`
-      });
-      setCompletedOrder(result);
-      if (settingsQuery.data?.autoPrintReceipt) {
+      if (settings?.autoPrintReceipt) {
         window.open(`/orders/${result.id}/receipt`, "_blank", "noopener,noreferrer");
       }
       clearCart();
-      resetCheckout();
-      setOrderNotes("");
-      setCustomerEmail("");
-      setPaymentOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ["orders"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["products"] });
-      void queryClient.invalidateQueries({ queryKey: ["inventory-adjustments"] });
-      void queryClient.invalidateQueries({ queryKey: ["ingredients"] });
-      void queryClient.invalidateQueries({ queryKey: ["ingredient-adjustments"] });
-      void queryClient.invalidateQueries({ queryKey: ["sales"] });
-    },
-    onError: (error) => {
-      console.error("Unable to complete POS order", error);
-      toast.error("Order could not be completed", {
-        description: getCheckoutErrorMessage(error)
-      });
+      onCompleted(result);
+      for (const key of ["orders", "dashboard", "products", "inventory", "inventory-adjustments", "ingredients", "ingredient-adjustments", "sales-summary", "sales-transactions"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
     }
+  });
+
+  return (
+    <Modal title="Checkout" onClose={onClose}>
+      <form
+        className="w-full max-w-4xl"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!blockedReason && !orderMutation.isPending) {
+            orderMutation.mutate();
+          }
+        }}
+      >
+        <Card className="grid md:grid-cols-[minmax(0,1fr)_330px]">
+          <div className="space-y-6 p-5 md:p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-2xl">Checkout</h2>
+              <button type="button" aria-label="Back to the ticket" className="rounded p-2 text-ink-soft hover:bg-tint md:hidden" onClick={onClose}>
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <fieldset>
+              <legend className="text-sm font-medium text-ink-soft">Payment</legend>
+              <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {paymentMethods.map((method) => (
+                  <button
+                    key={method.value}
+                    type="button"
+                    aria-pressed={payment.method === method.value}
+                    onClick={() => setPaymentMethod(method.value)}
+                    className={cn(
+                      "h-12 rounded-lg border font-semibold transition-colors",
+                      payment.method === method.value ? "border-crema bg-crema text-crema-ink" : "border-line-strong text-ink-soft hover:text-ink"
+                    )}
+                  >
+                    {method.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            {isCash ? (
+              <div>
+                <label className="space-y-2">
+                  <span className="text-sm font-medium text-ink-soft">Cash received</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    value={payment.amountTendered || ""}
+                    onChange={(event) => setAmountTendered(Number(event.target.value))}
+                    className="h-14 w-full rounded-lg px-4 font-mono text-xl"
+                  />
+                </label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {[total, ...suggestTender(total)].map((amount, index) => (
+                    <button
+                      key={amount}
+                      type="button"
+                      onClick={() => setAmountTendered(amount)}
+                      className={cn(
+                        "h-11 rounded-lg border px-4 font-mono text-sm transition-colors",
+                        payment.amountTendered === amount ? "border-crema text-crema" : "border-line text-ink-soft hover:border-line-strong hover:text-ink"
+                      )}
+                    >
+                      {index === 0 ? "Exact" : amount.toLocaleString("en-PH")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <label className="space-y-2">
+                <span className="text-sm font-medium text-ink-soft">{needsReference ? "Payment reference" : "Payment reference (optional)"}</span>
+                <input
+                  value={payment.referenceNumber}
+                  onChange={(event) => setReferenceNumber(event.target.value)}
+                  className="h-14 w-full rounded-lg px-4 font-mono text-lg"
+                />
+              </label>
+            )}
+
+            <fieldset>
+              <legend className="text-sm font-medium text-ink-soft">Discount</legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[null, ...discounts].map((discount) => {
+                  const selected = (selectedDiscount?.id ?? null) === (discount?.id ?? null);
+
+                  return (
+                    <button
+                      key={discount?.id ?? "none"}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setDiscount(discount)}
+                      className={cn(
+                        "h-11 rounded-lg border px-3.5 text-sm font-medium transition-colors",
+                        selected ? "border-crema bg-tint text-ink" : "border-line text-ink-soft hover:border-line-strong hover:text-ink"
+                      )}
+                    >
+                      {discount ? `${discount.name} ${discount.valueType === "percent" ? `${discount.valueAmount}%` : formatMoney(discount.valueAmount, currency)}` : "None"}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <details className="group">
+              <summary className="cursor-pointer text-sm font-medium text-ink-soft hover:text-ink">Add a note or email the receipt</summary>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <label className="space-y-2">
+                  <span className="text-sm font-medium text-ink-soft">Order note</span>
+                  <input value={orderNotes} onChange={(event) => setOrderNotes(event.target.value)} className="h-11 w-full rounded-lg px-3" />
+                </label>
+                <label className="space-y-2">
+                  <span className="text-sm font-medium text-ink-soft">Guest email</span>
+                  <input
+                    type="email"
+                    autoComplete="off"
+                    value={customerEmail}
+                    onChange={(event) => setCustomerEmail(event.target.value)}
+                    className="h-11 w-full rounded-lg px-3"
+                  />
+                </label>
+                {isCash ? null : (
+                  <label className="space-y-2 sm:col-span-2">
+                    <span className="text-sm font-medium text-ink-soft">Payment note</span>
+                    <input value={payment.notes} onChange={(event) => setPaymentNotes(event.target.value)} className="h-11 w-full rounded-lg px-3" />
+                  </label>
+                )}
+              </div>
+            </details>
+          </div>
+
+          <div className="flex flex-col bg-paper p-5 text-paper-ink md:rounded-r-xl md:p-6">
+            <ul className="hidden max-h-52 space-y-1.5 overflow-y-auto border-b border-dashed border-paper-line pb-4 text-sm md:block">
+              {cart.map((item) => (
+                <li key={item.key} className="flex justify-between gap-3">
+                  <span>
+                    {item.quantity} {item.product.name}
+                    {item.addons.length > 0 ? <span className="block text-paper-soft">+ {item.addons.map((addon) => addon.name).join(", ")}</span> : null}
+                  </span>
+                  <span className="font-mono">{formatMoney(lineTotal(item), currency)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="md:mt-4">
+              <TicketTotals settings={settings} />
+            </div>
+            {isCash ? (
+              <div className="mt-4 flex items-baseline justify-between border-t border-dashed border-paper-line pt-3 font-mono" aria-live="polite">
+                <span className="text-sm text-paper-soft">Change</span>
+                <span className="text-3xl font-medium tracking-tight">{formatMoney(Math.max(change, 0), currency)}</span>
+              </div>
+            ) : null}
+            <div className="mt-auto pt-5">
+              {orderMutation.isError ? (
+                <p role="alert" className="mb-3 text-sm font-medium text-[#a03018]">
+                  {getCheckoutErrorMessage(orderMutation.error)}
+                </p>
+              ) : blockedReason ? (
+                <p className="mb-3 text-sm text-paper-soft">{blockedReason}</p>
+              ) : null}
+              <button
+                type="submit"
+                disabled={Boolean(blockedReason) || orderMutation.isPending || cart.length === 0}
+                className="h-14 w-full rounded-lg bg-paper-ink text-base font-semibold text-paper transition-opacity hover:opacity-90 disabled:opacity-40"
+              >
+                {orderMutation.isPending ? "Saving order..." : "Complete order"}
+              </button>
+              <button type="button" onClick={onClose} className="mt-1 hidden h-11 w-full text-sm font-medium text-paper-soft hover:text-paper-ink md:block">
+                Back to ticket
+              </button>
+            </div>
+          </div>
+        </Card>
+      </form>
+    </Modal>
+  );
+}
+
+function OrderComplete({ order, currency, onClose }: { order: CompletedOrder; currency?: string; onClose: () => void }) {
+  return (
+    <Modal title={`Order ${order.orderNumber} complete`} onClose={onClose}>
+      <div className="w-full max-w-sm">
+        <div className="ticket-edge bg-paper px-6 pb-10 pt-7 text-center text-paper-ink">
+          <p className="text-paper-soft">Order complete. Call out</p>
+          <p className="mt-1 font-mono text-7xl font-medium tracking-tighter">{order.queueNumber ?? order.orderNumber}</p>
+          <dl className="mt-6 space-y-1 border-t border-dashed border-paper-line pt-4 font-mono text-sm">
+            <div className="flex justify-between">
+              <dt className="text-paper-soft">Order</dt>
+              <dd>{order.orderNumber}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-paper-soft">Total</dt>
+              <dd>{formatMoney(order.grandTotal, currency)}</dd>
+            </div>
+            {order.changeDue > 0 ? (
+              <div className="flex items-baseline justify-between text-lg font-medium">
+                <dt>Change</dt>
+                <dd>{formatMoney(order.changeDue, currency)}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <a href={`/orders/${order.id}/receipt`} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary", size: "lg" })}>
+            <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
+            Receipt
+          </a>
+          <Button type="button" size="lg" onClick={onClose} autoFocus>
+            Next order
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+type Step = "ticket" | "checkout" | null;
+
+export function CartPanel() {
+  const settings = useCafeSettings().data;
+  const [step, setStep] = useState<Step>(null);
+  const [completedOrder, setCompletedOrder] = useState<CompletedOrder | null>(null);
+  const itemCount = usePosStore((state) => state.cart.reduce((sum, item) => sum + item.quantity, 0));
+  const total = usePosStore((state) => state.paymentSummary.grandTotal);
+  const isCash = usePosStore((state) => state.paymentDraft.method === "cash");
+  const setTaxRate = usePosStore((state) => state.setTaxRate);
+  const setAmountTendered = usePosStore((state) => state.setAmountTendered);
+
+  useEffect(() => {
+    setTaxRate(settings?.taxRate ?? 12);
+  }, [setTaxRate, settings?.taxRate]);
+
+  const openCheckout = () => {
+    if (itemCount === 0 || completedOrder) {
+      return;
+    }
+    if (isCash) {
+      setAmountTendered(total);
+    }
+    setStep("checkout");
+  };
+
+  const openCheckoutRef = useRef(openCheckout);
+  useEffect(() => {
+    openCheckoutRef.current = openCheckout;
   });
 
   useEffect(() => {
     const handleKeydown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "enter") {
-        openPayment();
+      const inDialog = (event.target as HTMLElement).closest?.("[role=dialog]");
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !inDialog) {
+        openCheckoutRef.current();
       }
     };
 
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, [openPayment]);
+  }, []);
 
   return (
     <>
-      <Card className="flex min-h-[620px] flex-col gap-4 border-[#eadbcb] bg-white p-5 xl:sticky xl:top-24 xl:h-[calc(100vh-7rem)] xl:min-h-0">
-        <div className="shrink-0">
-          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Current order</div>
-          <h3 className="mt-2 text-2xl font-semibold text-[#241610]">Cart summary</h3>
-        </div>
+      <aside aria-label="Current ticket" className="sticky top-[76px] hidden lg:block">
+        <Ticket settings={settings} onCharge={openCheckout} className="h-[calc(100dvh-8.5rem)] min-h-[440px]" />
+      </aside>
 
-        <div className="grid shrink-0 grid-cols-3 gap-2 rounded-2xl bg-[#f7efe5] p-1">
-          {channels.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              onClick={() => setChannel(item.value)}
-              className={`rounded-xl px-3 py-2 text-sm font-medium transition ${
-                channel === item.value ? "bg-white text-[#3b2418] shadow-sm" : "text-[#7b685c]"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-          {cart.length === 0 ? (
-            <div className="rounded-[24px] border border-dashed border-[#d9c2ac] bg-[#fffaf4] p-6 text-center text-sm text-[#7b685c]">
-              <ShoppingBag className="mx-auto mb-3 h-6 w-6 text-[#b38d72]" />
-              Add products to begin a new ticket.
-            </div>
-          ) : (
-            cart.map((item) => {
-              const addonTotal = item.addons.reduce((sum, addon) => sum + addon.priceDelta * addon.quantity, 0);
-
-              return (
-              <div key={item.key} className="rounded-[24px] border border-[#f0e4d6] bg-[#fffaf4] p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="font-medium text-[#241610]">{item.product.name}</div>
-                    <div className="mt-1 text-sm text-[#7b685c]">{formatMoney(item.product.price, currency)} each</div>
-                    {item.addons.length > 0 ? (
-                      <div className="mt-2 space-y-1 text-sm text-[#7b685c]">
-                        {item.addons.map((addon) => (
-                          <div key={addon.addonId}>
-                            + {addon.name}
-                            {addon.quantity > 1 ? ` x${addon.quantity}` : ""} / {formatMoney(addon.priceDelta * addon.quantity, currency)}
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                  <button className="text-sm font-semibold text-[#a14f43]" type="button" onClick={() => removeItem(item.key)}>
-                    Remove
-                  </button>
-                </div>
-                <div className="mt-4 flex items-center justify-between">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[#eadbcb] bg-white px-2 py-1">
-                    <button
-                      type="button"
-                      onClick={() => updateItemQuantity(item.key, item.quantity - 1)}
-                      className="rounded-full p-1 text-[#7a4a2e] hover:bg-[#f3e7d8]"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <span className="min-w-8 text-center text-sm font-semibold text-[#241610]">{item.quantity}</span>
-                    <button
-                      type="button"
-                      onClick={() => updateItemQuantity(item.key, item.quantity + 1)}
-                      className="rounded-full p-1 text-[#7a4a2e] hover:bg-[#f3e7d8]"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="text-sm font-semibold text-[#241610]">{formatMoney((item.product.price + addonTotal) * item.quantity, currency)}</div>
-                </div>
-              </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="shrink-0 space-y-2 rounded-[24px] border border-[#eadbcb] bg-[linear-gradient(180deg,#fff8ef,#f4e8da)] p-4 text-[#241610]">
-          <div className="flex items-center justify-between text-sm text-[#7b685c]">
-            <span>Subtotal</span>
-            <span>{formatMoney(paymentSummary.subtotal, currency)}</span>
-          </div>
-          {paymentSummary.discountTotal > 0 ? (
-            <div className="flex items-center justify-between text-sm text-[#7b685c]">
-              <span>Discount</span>
-              <span>-{formatMoney(paymentSummary.discountTotal, currency)}</span>
-            </div>
-          ) : null}
-          <div className="flex items-center justify-between text-sm text-[#7b685c]">
-            <span>Taxable amount</span>
-            <span>{formatMoney(paymentSummary.taxableSubtotal, currency)}</span>
-          </div>
-          <div className="flex items-center justify-between text-sm text-[#7b685c]">
-            <span>Tax</span>
-            <span>{formatMoney(paymentSummary.taxTotal, currency)}</span>
-          </div>
-          <div className="flex items-center justify-between text-lg font-semibold text-[#3b2418]">
-            <span>Total</span>
-            <span>{formatMoney(paymentSummary.grandTotal, currency)}</span>
-          </div>
-        </div>
-
-        <div className="grid shrink-0 gap-3">
-          <Button size="lg" onClick={openPayment} disabled={cart.length === 0}>
-            <Wallet className="mr-2 h-4 w-4" />
-            Charge customer
-          </Button>
-          <Button variant="ghost" onClick={clearCart} disabled={cart.length === 0}>
-            Clear order
-          </Button>
-        </div>
-      </Card>
-
-      {cart.length > 0 ? (
-        <div className="fixed inset-x-4 bottom-24 z-30 rounded-[24px] border border-[#d9c2ac] bg-white/95 p-3 shadow-[0_20px_45px_rgba(74,43,24,0.2)] backdrop-blur-xl lg:hidden">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8f7767]">{cart.length} item ticket</div>
-              <div className="mt-1 text-lg font-semibold text-[#241610]">{formatMoney(paymentSummary.grandTotal, currency)}</div>
-            </div>
-            <Button size="lg" onClick={openPayment}>
-              Checkout
-            </Button>
-          </div>
-        </div>
+      {itemCount > 0 && step === null ? (
+        <button
+          type="button"
+          onClick={() => setStep("ticket")}
+          className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex h-14 items-center justify-between rounded-lg bg-paper px-4 font-semibold text-paper-ink lg:hidden"
+        >
+          <span>
+            Ticket, {itemCount} {itemCount === 1 ? "item" : "items"}
+          </span>
+          <span className="font-mono text-lg">{formatMoney(total, settings?.currency)}</span>
+        </button>
       ) : null}
 
-      {isPaymentOpen ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[#3b2418]/30 p-4">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-[32px] border border-[#eadbcb] bg-white p-6 shadow-[0_30px_70px_rgba(74,43,24,0.18)]"
-          >
-            <div className="mb-6 flex items-center justify-between">
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Checkout</div>
-                <h4 className="mt-1 text-2xl font-semibold text-[#241610]">Complete this cafe order</h4>
-              </div>
-              <button className="text-sm font-semibold text-[#7b685c]" type="button" onClick={closePayment}>
-                Close
-              </button>
-            </div>
-
-            <div className="grid gap-6 xl:grid-cols-[1.2fr_420px]">
-              <div className="space-y-6">
-                <section className="rounded-[28px] border border-[#eadbcb] bg-[#fffaf4] p-5">
-                  <div className="flex items-center gap-3">
-                    <div className="rounded-2xl bg-[#f3e7d8] p-3 text-[#7a4a2e]">
-                      <TicketPercent className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Discount</div>
-                      <h5 className="mt-1 text-xl font-semibold text-[#241610]">Apply an order adjustment</h5>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid gap-3 md:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={() => setDiscount(null)}
-                      className={`rounded-[24px] border px-4 py-4 text-left transition ${
-                        selectedDiscount === null ? "border-[#cba57f] bg-white shadow-sm" : "border-[#eadbcb] bg-[#fffdf9]"
-                      }`}
-                    >
-                      <div className="font-medium text-[#241610]">No discount</div>
-                      <div className="mt-1 text-sm text-[#7b685c]">Charge the standard menu price.</div>
-                    </button>
-                    {(discountsQuery.data ?? []).map((discount) => (
-                      <button
-                        key={discount.id}
-                        type="button"
-                        onClick={() => setDiscount(discount)}
-                        className={`rounded-[24px] border px-4 py-4 text-left transition ${
-                          selectedDiscount?.id === discount.id
-                            ? "border-[#cba57f] bg-white shadow-sm"
-                            : "border-[#eadbcb] bg-[#fffdf9]"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="font-medium text-[#241610]">{discount.name}</div>
-                          <span className="rounded-full bg-[#f3e7d8] px-3 py-1 text-xs font-semibold text-[#7a4a2e]">
-                            {discount.valueType === "percent" ? `${discount.valueAmount}%` : formatMoney(discount.valueAmount, currency)}
-                          </span>
-                        </div>
-                        <div className="mt-2 text-sm text-[#7b685c]">
-                          {discount.code} / {discount.scope}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-
-                <section className="rounded-[28px] border border-[#eadbcb] bg-[#fffaf4] p-5">
-                  <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Payment method</div>
-                  <h5 className="mt-1 text-xl font-semibold text-[#241610]">Choose how the guest will pay</h5>
-                  <div className="mt-4 grid gap-3 md:grid-cols-2">
-                    {paymentMethods.map((method) => (
-                      <button
-                        key={method.value}
-                        type="button"
-                        onClick={() => setPaymentMethod(method.value)}
-                        className={`rounded-[24px] border px-4 py-4 text-left transition ${
-                          paymentDraft.method === method.value
-                            ? "border-[#cba57f] bg-white shadow-sm"
-                            : "border-[#eadbcb] bg-[#fffdf9]"
-                        }`}
-                      >
-                        <div className="font-medium text-[#241610]">{method.label}</div>
-                        <div className="mt-2 text-sm text-[#7b685c]">{method.detail}</div>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 grid gap-4 md:grid-cols-2">
-                    {paymentDraft.method === "cash" ? (
-                      <label className="space-y-2">
-                        <span className="text-sm font-medium text-[#5f4637]">Amount tendered</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={paymentDraft.amountTendered}
-                          onChange={(event) => setAmountTendered(Number(event.target.value))}
-                          className="h-12 w-full rounded-2xl bg-white px-4"
-                        />
-                      </label>
-                    ) : (
-                      <label className="space-y-2">
-                        <span className="text-sm font-medium text-[#5f4637]">
-                          {["gcash", "qr", "instapay"].includes(paymentDraft.method) ? "Reference number" : "Reference (optional)"}
-                        </span>
-                        <input
-                          value={paymentDraft.referenceNumber}
-                          onChange={(event) => setReferenceNumber(event.target.value)}
-                          className="h-12 w-full rounded-2xl bg-white px-4"
-                          placeholder="Enter payment reference"
-                        />
-                      </label>
-                    )}
-
-                    <label className="space-y-2">
-                      <span className="text-sm font-medium text-[#5f4637]">Order note</span>
-                      <input
-                        value={orderNotes}
-                        onChange={(event) => setOrderNotes(event.target.value)}
-                        className="h-12 w-full rounded-2xl bg-white px-4"
-                        placeholder="Special prep or service note"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="mt-4">
-                    <label className="space-y-2">
-                      <span className="text-sm font-medium text-[#5f4637]">Customer email (optional)</span>
-                      <input
-                        value={customerEmail}
-                        onChange={(event) => setCustomerEmail(event.target.value)}
-                        className="h-12 w-full rounded-2xl bg-white px-4"
-                        placeholder="guest@example.com"
-                        inputMode="email"
-                      />
-                      <p className="text-xs text-[#8f7767]">This is stored on the order so the receipt page can email the guest without retyping it later.</p>
-                    </label>
-                  </div>
-
-                  {paymentDraft.method !== "cash" ? (
-                    <div className="mt-4 grid gap-4 md:grid-cols-[220px_1fr]">
-                      <div className="grid place-items-center rounded-[24px] border border-dashed border-[#d9c2ac] bg-white p-6">
-                        <QrCode className="h-24 w-24 text-[#c08a5a]" />
-                        <div className="mt-3 text-center text-sm text-[#7b685c]">Mock QR / wallet handoff</div>
-                      </div>
-                      <label className="space-y-2">
-                        <span className="text-sm font-medium text-[#5f4637]">Payment note</span>
-                        <textarea
-                          value={paymentDraft.notes}
-                          onChange={(event) => setPaymentNotes(event.target.value)}
-                          rows={5}
-                          className="w-full rounded-2xl bg-white px-4 py-3"
-                          placeholder="Add confirmation details or cashier note"
-                        />
-                      </label>
-                    </div>
-                  ) : null}
-                </section>
-              </div>
-
-              <Card className="border-[#eadbcb] bg-[#fffdf9] p-5">
-                <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Order totals</div>
-                <h5 className="mt-1 text-xl font-semibold text-[#241610]">Ready to charge</h5>
-
-                <div className="mt-5 space-y-3 rounded-[24px] border border-[#eadbcb] bg-white p-4">
-                  {cart.map((item) => {
-                    const addonTotal = item.addons.reduce((sum, addon) => sum + addon.priceDelta * addon.quantity, 0);
-
-                    return (
-                    <div key={item.key} className="flex items-start justify-between gap-3 text-sm">
-                      <div>
-                        <div className="font-medium text-[#241610]">{item.product.name}</div>
-                        <div className="text-[#7b685c]">Qty {item.quantity}</div>
-                        {item.addons.length > 0 ? (
-                          <div className="mt-1 space-y-0.5 text-xs text-[#7b685c]">
-                            {item.addons.map((addon) => (
-                              <div key={addon.addonId}>
-                                + {addon.name}
-                                {addon.quantity > 1 ? ` x${addon.quantity}` : ""}
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="font-medium text-[#241610]">{formatMoney((item.product.price + addonTotal) * item.quantity, currency)}</div>
-                    </div>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-5 space-y-2 text-sm">
-                  <div className="flex items-center justify-between text-[#7b685c]">
-                    <span>Subtotal</span>
-                    <span>{formatMoney(paymentSummary.subtotal, currency)}</span>
-                  </div>
-                  {selectedDiscount ? (
-                    <div className="flex items-center justify-between text-[#7b685c]">
-                      <span>{selectedDiscount.name}</span>
-                      <span>-{formatMoney(paymentSummary.discountTotal, currency)}</span>
-                    </div>
-                  ) : null}
-                  <div className="flex items-center justify-between text-[#7b685c]">
-                    <span>Tax</span>
-                    <span>{formatMoney(paymentSummary.taxTotal, currency)}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-lg font-semibold text-[#241610]">
-                    <span>Total due</span>
-                    <span>{formatMoney(paymentSummary.grandTotal, currency)}</span>
-                  </div>
-                  {paymentDraft.method === "cash" ? (
-                    <>
-                      <div className="flex items-center justify-between text-[#7b685c]">
-                        <span>Amount tendered</span>
-                        <span>{formatMoney(paymentDraft.amountTendered, currency)}</span>
-                      </div>
-                      <div className="flex items-center justify-between font-semibold text-[#3b2418]">
-                        <span>Change</span>
-                        <span>{formatMoney(changePreview, currency)}</span>
-                      </div>
-                    </>
-                  ) : null}
-                </div>
-
-                <div className="mt-6 grid gap-3">
-                  <Button size="lg" onClick={() => orderMutation.mutate()} disabled={orderMutation.isPending || checkoutBlocked}>
-                    {orderMutation.isPending ? "Submitting..." : "Complete order"}
-                  </Button>
-                  <Button variant="ghost" onClick={closePayment}>
-                    Back to cart
-                  </Button>
-                </div>
-              </Card>
-            </div>
-          </motion.div>
-        </div>
-      ) : null}
-
-      {completedOrder ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[#3b2418]/30 p-4">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="w-full max-w-md rounded-[32px] border border-[#eadbcb] bg-white p-6 shadow-[0_30px_70px_rgba(74,43,24,0.18)]"
-          >
-            <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8f7767]">Receipt ready</div>
-            <h4 className="mt-2 text-2xl font-semibold text-[#241610]">{completedOrder.orderNumber} is complete</h4>
-            {completedOrder.queueNumber ? (
-              <div className="mt-4 inline-flex rounded-full border border-[#d9c2ac] bg-[#fff7ef] px-4 py-2 text-base font-semibold tracking-[0.18em] text-[#7a4a2e]">
-                Queue No: {completedOrder.queueNumber}
-              </div>
-            ) : null}
-            <p className="mt-3 text-sm leading-6 text-[#7b685c]">
-              The order has been recorded, stock was deducted, and the receipt can be opened in a print-friendly view.
-            </p>
-            <div className="mt-6 grid gap-3">
-              <a
-                href={`/orders/${completedOrder.id}/receipt`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-11 items-center justify-center rounded-2xl border border-primary bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_18px_32px_rgba(122,74,46,0.18)] transition hover:-translate-y-0.5 hover:bg-[#6e4228]"
-              >
-                Print receipt
-              </a>
-              <Button type="button" variant="ghost" onClick={() => setCompletedOrder(null)}>
-                Done
+      {step === "ticket" ? (
+        <Modal title="Current ticket" onClose={() => setStep(null)} className="content-end">
+          <div className="w-full max-w-md">
+            <div className="mb-2 flex justify-end">
+              <Button type="button" variant="secondary" onClick={() => setStep(null)}>
+                Back to menu
               </Button>
             </div>
-          </motion.div>
-        </div>
+            <Ticket settings={settings} onCharge={openCheckout} className="max-h-[80dvh]" />
+          </div>
+        </Modal>
       ) : null}
+
+      {step === "checkout" ? (
+        <Checkout
+          settings={settings}
+          onClose={() => setStep(null)}
+          onCompleted={(order) => {
+            setStep(null);
+            setCompletedOrder(order);
+          }}
+        />
+      ) : null}
+
+      {completedOrder ? <OrderComplete order={completedOrder} currency={settings?.currency} onClose={() => setCompletedOrder(null)} /> : null}
     </>
   );
 }
